@@ -1,0 +1,14 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form">
+  <f:section title="Credentials Zero-Knowledge Vault">
+    <f:entry title="Vault Base URL" field="baseUrl">
+      <f:textbox placeholder="https://vault.example.com" />
+    </f:entry>
+    <f:entry title="API Token (sf_pat_...)" field="token">
+      <f:password />
+    </f:entry>
+    <f:entry title="Local Decryption Key (sf_kek_..., never sent)" field="decryptionKey">
+      <f:password />
+    </f:entry>
+  </f:section>
+</j:jelly>

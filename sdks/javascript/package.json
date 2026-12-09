@@ -1,0 +1,47 @@
+{
+  "name": "@credentials-one/sdk",
+  "version": "1.0.0",
+  "description": "Official JavaScript/TypeScript SDK for Credentials.one zero-knowledge vault (/api/v1)",
+  "license": "Apache-2.0",
+  "author": "Credentials.one <support@credentials.one>",
+  "homepage": "https://credentials.one",
+  "keywords": [
+    "credentials-one",
+    "credentials",
+    "secrets",
+    "password-manager",
+    "zero-knowledge",
+    "vault",
+    "devops"
+  ],
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/cjs/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "build": "npm run build:cjs && npm run build:esm",
+    "build:cjs": "tsc -p tsconfig.json",
+    "build:esm": "tsc -p tsconfig.esm.json && node -e \"require('fs').writeFileSync('dist/esm/package.json', JSON.stringify({type:'module'},null,2))\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test tests/*.test.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/credentials-one/credentials.git",
+    "directory": "sdks/javascript"
+  }
+}

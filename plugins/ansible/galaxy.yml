@@ -1,0 +1,18 @@
+namespace: credentials_one
+name: vault
+version: 1.0.0
+readme: README.md
+authors:
+  - Credentials.one <support@credentials.one>
+description: Official zero-knowledge Ansible collection for Credentials.one (/api/v1) lookup and secret lifecycle management.
+license:
+  - Apache-2.0
+tags:
+  - security
+  - secrets
+  - vault
+  - zero_knowledge
+  - credentials_one
+repository: https://github.com/credentials-one/credentials
+homepage: https://credentials.one
+dependencies: {}

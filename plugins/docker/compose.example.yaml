@@ -1,0 +1,7 @@
+services:
+  app:
+    image: ghcr.io/example/my-app:latest
+    # Inject secrets cleanly without writing .env to disk:
+    # credentials run --map DB_PASSWORD="Production Postgres":password -- docker compose up -d
+    environment:
+      - DB_PASSWORD=${DB_PASSWORD}

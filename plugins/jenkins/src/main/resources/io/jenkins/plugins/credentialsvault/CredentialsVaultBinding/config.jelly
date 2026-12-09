@@ -1,0 +1,15 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form">
+  <f:entry title="Vault Item Title or UUID" field="item">
+    <f:textbox />
+  </f:entry>
+  <f:entry title="Username Environment Variable" field="usernameVariable">
+    <f:textbox />
+  </f:entry>
+  <f:entry title="Password Environment Variable" field="passwordVariable">
+    <f:textbox />
+  </f:entry>
+  <f:entry title="TOTP Environment Variable" field="totpVariable">
+    <f:textbox />
+  </f:entry>
+</j:jelly>

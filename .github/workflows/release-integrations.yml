@@ -1,0 +1,115 @@
+name: Release SDKs, CLI & DevOps Plugins
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without leading v (e.g. 1.0.0)"
+        required: true
+        default: "1.0.0"
+  push:
+    tags:
+      - "integrations-v*"
+      - "sdks/go/v*"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - run: npm install --no-audit --no-fund
+      - run: pip install cryptography
+      - run: node scripts/verify-integrations.js
+
+  publish-ghcr-and-helm:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build & Push Docker Credential Helper image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: plugins/docker/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/credentials-one/docker-credential-credentials-one:1.0.0
+            ghcr.io/credentials-one/docker-credential-credentials-one:latest
+      - name: Build & Push Kubernetes Operator image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: plugins/kubernetes/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/credentials-one/credentials-one:1.0.0
+            ghcr.io/credentials-one/credentials-one:latest
+      - name: Package & Push Helm Chart to GHCR OCI
+        uses: azure/setup-helm@bf6a7d304bc2fdb57e0331155b7ebf2c504acf0a # v4
+      - run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm lint plugins/kubernetes/charts/credentials-one
+          helm package plugins/kubernetes/charts/credentials-one -d /tmp/charts
+          helm push /tmp/charts/credentials-one-*.tgz oci://ghcr.io/credentials-one/charts
+
+  publish-external-registries:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Publish npm packages (when NPM_TOKEN secret is set)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "NPM_TOKEN not set; skipping npm"; exit 0; fi
+          npm install --no-audit --no-fund
+          (cd sdks/javascript && npm run build && npm publish --access public)
+          (cd cli && npm run build && npm publish --access public)
+      - name: Publish PyPI package (when PYPI_API_TOKEN secret is set)
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          if [ -z "$TWINE_PASSWORD" ]; then echo "PYPI_API_TOKEN not set; skipping PyPI"; exit 0; fi
+          pip install build twine
+          (cd sdks/python && python -m build && twine upload dist/*)
+      - name: Publish crates.io package (when CRATES_IO_TOKEN secret is set)
+        env:
+          CRATES_IO_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
+        run: |
+          if [ -z "$CRATES_IO_TOKEN" ]; then echo "CRATES_IO_TOKEN not set; skipping crates.io"; exit 0; fi
+          (cd sdks/rust && cargo test && cargo publish --token "$CRATES_IO_TOKEN")
+      - name: Publish NuGet package (when NUGET_API_KEY secret is set)
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then echo "NUGET_API_KEY not set; skipping NuGet"; exit 0; fi
+          (cd sdks/csharp && dotnet pack -c Release -o ./nupkg && dotnet nuget push ./nupkg/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json)
+      - name: Publish RubyGems package (when RUBYGEMS_API_KEY secret is set)
+        env:
+          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+        run: |
+          if [ -z "$GEM_HOST_API_KEY" ]; then echo "RUBYGEMS_API_KEY not set; skipping RubyGems"; exit 0; fi
+          (cd sdks/ruby && gem build credentials-one.gemspec && gem push credentials-one-*.gem)

@@ -1,0 +1,61 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.jenkins-ci.plugins</groupId>
+    <artifactId>plugin</artifactId>
+    <version>4.88</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>io.jenkins.plugins</groupId>
+  <artifactId>credentials-one</artifactId>
+  <version>1.0.0</version>
+  <packaging>hpi</packaging>
+
+  <name>Credentials.one Zero-Knowledge Vault Plugin</name>
+  <description>Injects and rotates secrets from Credentials.one zero-knowledge vault in Jenkins Pipelines and freestyle builds with automatic log masking.</description>
+  <url>https://plugins.jenkins.io/credentials-one</url>
+
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+    </license>
+  </licenses>
+
+  <properties>
+    <jenkins.version>2.462.3</jenkins.version>
+    <java.level>17</java.level>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>one.credentials</groupId>
+      <artifactId>credentials-one</artifactId>
+      <version>1.0.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jenkins-ci.plugins</groupId>
+      <artifactId>credentials</artifactId>
+      <version>1381.v2c3a_12074da_b_</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jenkins-ci.plugins</groupId>
+      <artifactId>credentials-binding</artifactId>
+      <version>681.vf91669a_32e45</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jenkins-ci.plugins.workflow</groupId>
+      <artifactId>workflow-step-api</artifactId>
+      <version>678.v3ee58b_469476</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jenkins-ci.plugins</groupId>
+      <artifactId>structs</artifactId>
+      <version>338.v848422169819</version>
+    </dependency>
+  </dependencies>
+</project>

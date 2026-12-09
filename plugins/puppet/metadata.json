@@ -1,0 +1,21 @@
+{
+  "name": "credentialsone-credentials_one",
+  "version": "1.0.0",
+  "author": "credentialsone",
+  "summary": "Zero-knowledge Puppet module and Deferred function for fetching secrets from Credentials.one (/api/v1)",
+  "license": "Apache-2.0",
+  "source": "https://github.com/credentials-one/credentials",
+  "project_page": "https://credentials.one",
+  "issues_url": "https://github.com/credentials-one/credentials/issues",
+  "dependencies": [],
+  "operatingsystem_support": [
+    { "operatingsystem": "Ubuntu", "operatingsystemrelease": ["20.04", "22.04", "24.04"] },
+    { "operatingsystem": "Debian", "operatingsystemrelease": ["11", "12"] },
+    { "operatingsystem": "RedHat", "operatingsystemrelease": ["8", "9"] },
+    { "operatingsystem": "Windows", "operatingsystemrelease": ["2019", "2022"] }
+  ],
+  "requirements": [
+    { "name": "puppet", "version_requirement": ">= 7.0.0 < 9.0.0" }
+  ],
+  "tags": ["credentials-one", "credentials", "secrets", "vault", "zero-knowledge", "deferred"]
+}

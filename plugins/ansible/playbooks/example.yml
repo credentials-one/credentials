@@ -1,0 +1,11 @@
+---
+- name: Inject Credentials vault secrets into deployment
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Run database migration using zero-knowledge lookup
+      ansible.builtin.command: /usr/local/bin/db-migrate
+      environment:
+        DB_USER: "{{ lookup('credentials_one.vault.secret', 'Production Postgres', field='username') }}"
+        DB_PASS: "{{ lookup('credentials_one.vault.secret', 'Production Postgres', field='password') }}"
+      no_log: true

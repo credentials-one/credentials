@@ -1,0 +1,10 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/credentials-one/credentials-one
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+credentials:
+  url: "https://credentials.one"
+  existingSecret: "credentials-one-auth"

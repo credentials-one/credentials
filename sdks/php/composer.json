@@ -1,0 +1,25 @@
+{
+  "name": "credentials-one/sdk",
+  "description": "Official zero-knowledge PHP SDK for Credentials.one (/api/v1)",
+  "homepage": "https://credentials.one",
+  "type": "library",
+  "license": "Apache-2.0",
+  "authors": [
+    {
+      "name": "Credentials.one",
+      "email": "support@credentials.one"
+    }
+  ],
+  "require": {
+    "php": ">=8.1",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "ext-curl": "*",
+    "phpseclib/phpseclib": "^3.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "CredentialsOne\\Sdk\\": "src/"
+    }
+  }
+}

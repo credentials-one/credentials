@@ -1,0 +1,37 @@
+version: 2
+project_name: docker-credential-credentials-one
+builds:
+  - env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - "-s -w -X main.version={{.Version}}"
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    binary: docker-credential-credentials-one
+archives:
+  - format: tar.gz
+    format_overrides:
+      - goos: windows
+        format: zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+  algorithm: sha256
+brews:
+  - name: docker-credential-credentials-one
+    repository:
+      owner: credentials-one
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    homepage: "https://credentials.one"
+    description: "Zero-knowledge Docker Credential Helper for Credentials.one"
+    license: "Apache-2.0"
+    test: |
+      system "#{bin}/docker-credential-credentials-one", "version"

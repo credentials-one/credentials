@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.tgz
+.tmp-npm-cache/
+.release-repos/
+target/
+bin/
+obj/
