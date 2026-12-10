@@ -25,6 +25,7 @@ for (const rel of [
   'plugins/jenkins/src/main/resources/index.jelly',
   'plugins/terraform/go.sum',
   'plugins/kubernetes/cmd/operator/main_test.go',
+  'sdks/rust/Cargo.lock',
 ]) tracked.add(rel);
 
 function copyDir(src, dest) {
