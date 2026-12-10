@@ -1,0 +1,51 @@
+name: Publish Python SDK to PyPI
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing integrations release version
+        required: true
+        type: string
+
+permissions: {}
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/integrations-v${{ inputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate and build the tagged SDK
+        env:
+          VERSION: ${{ inputs.version }}
+          PYTHONPATH: sdks/python/src
+        run: |
+          python scripts/check-integration-version.py "$VERSION"
+          python -m pip install build twine cryptography
+          python -m unittest discover -s sdks/python/tests -v
+          python -m build sdks/python -o dist
+          python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
