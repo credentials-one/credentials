@@ -32,3 +32,9 @@ For full step-by-step publishing instructions across every registry, see [PUBLIS
 | Puppet | `credentialsone-credentials_one` (Forge forbids `-` in module name) | `plugins/puppet/` | Puppet Forge |
 | Docker | `docker-credential-credentials-one` | `plugins/docker/` | GitHub Releases / GHCR |
 | Kubernetes | `credentials-one` (`credentialssecrets.credentials.one`) | `plugins/kubernetes/` | GHCR OCI / Artifact Hub |
+
+## Terraform
+
+The [Credentials.one Terraform provider](https://registry.terraform.io/providers/credentials-one/credentials-one/latest) reads existing vault items by UUID or title, manages personal vault items, and generates passwords. For Local-mode vault operations, set `CREDENTIALS_URL`, `CREDENTIALS_TOKEN`, and `CREDENTIALS_KEY` on the Terraform runner. The runner decrypts item fields, so protect its state and saved plans.
+
+Start with the [provider setup guide](../plugins/terraform/docs/index.md) or use the [service account example](../plugins/terraform/examples/main.tf) to store a generated password in the vault.

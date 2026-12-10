@@ -1,12 +1,18 @@
 # `terraform-provider-credentials-one`
 
-Official zero-knowledge Terraform Provider for [Credentials.one](https://credentials.one) (`/api/v1`), ready for Terraform Registry publishing (`credentials-one/credentials-one`).
+The official Credentials.one provider lets Terraform read existing vault items, manage personal vault items, and generate passwords through the Credentials.one API. Install it from the [Terraform Registry](https://registry.terraform.io/providers/credentials-one/credentials-one/latest).
 
-## Resources & Data Sources
+## Getting started
 
-- `data.credentials-one_item` — Read & decrypt vault items by `id` or `title`
-- `resource.credentials-one_item` — Manage personal vault items with client-side encryption
-- `resource.credentials-one_generated_password` — Generate CSPRNG passwords via `/api/v1/generate`
+Follow the [provider setup guide](docs/index.md) to create a scoped API token, supply the runner environment, and look up your first item. With a Local token, the provider decrypts vault fields on the runner. Terraform can retain plaintext values in state and saved plans, so restrict access to both.
+
+| Terraform block | Use |
+| --- | --- |
+| [`data "credentials-one_item"`](docs/data-sources/item.md) | Look up an existing item by UUID or title. |
+| [`resource "credentials-one_item"`](docs/resources/item.md) | Create and update a personal vault item, or move it to Trash on destroy. |
+| [`resource "credentials-one_generated_password"`](docs/resources/generated_password.md) | Generate a password and reference its sensitive `result`. |
+
+The [example configuration](examples/main.tf) shows how to save a generated password in a service account item.
 
 ## Build
 
