@@ -12,7 +12,7 @@
 
   <groupId>io.jenkins.plugins</groupId>
   <artifactId>credentials-one</artifactId>
-  <version>1.0.5</version>
+  <version>1.0.6</version>
   <packaging>hpi</packaging>
 
   <name>Credentials.one Zero-Knowledge Vault Plugin</name>
@@ -58,7 +58,7 @@
     <dependency>
       <groupId>one.credentials</groupId>
       <artifactId>credentials-one</artifactId>
-      <version>1.0.5</version>
+      <version>1.0.6</version>
     </dependency>
     <dependency>
       <groupId>org.jenkins-ci.plugins</groupId>
