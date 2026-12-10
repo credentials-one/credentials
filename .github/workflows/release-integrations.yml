@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.6)"
+        description: "Release version without leading v (e.g. 1.0.7)"
         required: true
-        default: "1.0.6"
+        default: "1.0.7"
   push:
     tags:
       - "integrations-v*"
@@ -51,6 +51,9 @@ jobs:
       - name: Compile Go tools and test the SDK
         run: |
           for dir in sdks/go plugins/docker plugins/kubernetes plugins/terraform; do
+            if [ "$dir" = "plugins/terraform" ]; then
+              (cd "$dir" && go mod tidy)
+            fi
             go -C "$dir" test -mod=readonly ./...
           done
       - name: Test Java and package the Jenkins plugin

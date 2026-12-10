@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "credentials-one"
-version = "1.0.6"
+version = "1.0.7"
 description = "Official Python SDK for Credentials.one zero-knowledge vault (/api/v1)"
 readme = "README.md"
 license = { text = "Apache-2.0" }
