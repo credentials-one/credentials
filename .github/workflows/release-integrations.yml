@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.1)"
+        description: "Release version without leading v (e.g. 1.0.2)"
         required: true
-        default: "1.0.1"
+        default: "1.0.2"
   push:
     tags:
       - "integrations-v*"
@@ -44,6 +44,10 @@ jobs:
           python -m pip install build twine
           python -m build sdks/python --outdir "$RUNNER_TEMP/python-dist"
           python -m twine check "$RUNNER_TEMP"/python-dist/*
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Compile Go tools and test the SDK
         run: |
           for dir in sdks/go plugins/docker plugins/kubernetes plugins/terraform; do
@@ -51,6 +55,7 @@ jobs:
           done
       - name: Test Java and package the Jenkins plugin
         run: |
+          echo "Java selected:"
           mvn -B -ntp -f sdks/java/pom.xml clean install
           mvn -B -ntp -f plugins/jenkins/pom.xml clean package
       - name: Check Rust, NuGet, Ruby and Composer packages

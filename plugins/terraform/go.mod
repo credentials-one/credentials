@@ -3,7 +3,7 @@ module github.com/credentials-one/terraform-provider-credentials-one
 go 1.22.0
 
 require (
-	github.com/credentials-one/credentials/sdks/go v1.0.1
+	github.com/credentials-one/credentials/sdks/go v1.0.2
 	github.com/hashicorp/terraform-plugin-framework v1.13.0
 )
 
