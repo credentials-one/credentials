@@ -2,7 +2,7 @@
 
 Gem::Specification.new do |spec|
   spec.name = 'credentials-one'
-  spec.version = '1.0.7'
+  spec.version = '1.0.8'
   spec.authors = ['Credentials.one']
   spec.email = ['packages@credentials.one']
   spec.summary = 'Official zero-knowledge Ruby SDK for Credentials.one (/api/v1)'

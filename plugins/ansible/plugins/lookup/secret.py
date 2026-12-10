@@ -56,7 +56,7 @@ from ansible_collections.credentials_one.vault.plugins.module_utils.credentials_
 class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         self.set_options(var_options=variables, direct=kwargs)
-        base_url = self.get_option("base_url") or os.environ.get("CREDENTIALS_URL") or os.environ.get("CREDENTIALS_BASE_URL") or ""
+        base_url = self.get_option("base_url") or os.environ.get("CREDENTIALS_URL") or os.environ.get("CREDENTIALS_BASE_URL") or "https://credentials.one"
         token = self.get_option("token") or os.environ.get("CREDENTIALS_TOKEN") or ""
         dek = self.get_option("decryption_key") or os.environ.get("CREDENTIALS_KEY")
         field = self.get_option("field") or "password"

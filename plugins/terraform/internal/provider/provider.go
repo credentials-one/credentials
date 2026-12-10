@@ -84,7 +84,7 @@ func (p *CredentialsProvider) Configure(ctx context.Context, req provider.Config
 	}
 
 	if baseURL == "" {
-		resp.Diagnostics.AddAttributeError(path.Root("base_url"), "Missing Base URL", "Set base_url or CREDENTIALS_URL.")
+		baseURL = "https://credentials.one"
 	}
 	if token == "" {
 		resp.Diagnostics.AddAttributeError(path.Root("token"), "Missing API Token", "Set token or CREDENTIALS_TOKEN.")

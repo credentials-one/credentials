@@ -26,7 +26,7 @@ module CredentialsOne
 
     attr_reader :api_root
 
-    def initialize(base_url:, token:, decryption_key: nil, timeout: 30)
+    def initialize(token:, base_url: 'https://credentials.one', decryption_key: nil, timeout: 30)
       clean_token = token.to_s.strip
       raise AuthenticationError.new('API token (sf_pat_...) is required', 401) if clean_token.empty?
       if clean_token.start_with?(API_TOKEN_LOCAL_KEY_PREFIX)
@@ -51,7 +51,7 @@ module CredentialsOne
 
     def self.from_env(env = ENV)
       new(
-        base_url: env['CREDENTIALS_URL'] || env['CREDENTIALS_BASE_URL'] || '',
+        base_url: env['CREDENTIALS_URL'] || env['CREDENTIALS_BASE_URL'] || 'https://credentials.one',
         token: env['CREDENTIALS_TOKEN'] || '',
         decryption_key: env['CREDENTIALS_KEY']
       )
@@ -166,8 +166,7 @@ module CredentialsOne
     private
 
     def normalize_api_root(base_url)
-      trimmed = base_url.to_s.strip.sub(%r{/+$}, '')
-      raise ValidationError.new('base_url is required', 400) if trimmed.empty?
+      trimmed = (base_url.to_s.strip.empty? ? 'https://credentials.one' : base_url.to_s.strip).sub(%r{/+$}, '')
       return trimmed if trimmed.end_with?('/api/v1')
       return "#{trimmed}/v1" if trimmed.end_with?('/api')
 

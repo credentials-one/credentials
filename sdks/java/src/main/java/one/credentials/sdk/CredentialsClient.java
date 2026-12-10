@@ -29,6 +29,14 @@ public class CredentialsClient {
     private final Duration timeout;
     private volatile VaultCrypto.UnwrappedVaultKeys cachedVault;
 
+    public CredentialsClient(String token) {
+        this("https://credentials.one", token, null);
+    }
+
+    public CredentialsClient(String token, String decryptionKey) {
+        this("https://credentials.one", token, decryptionKey);
+    }
+
     public CredentialsClient(String baseUrl, String token, String decryptionKey) {
         this(baseUrl, token, decryptionKey, Duration.ofSeconds(30));
     }
@@ -59,14 +67,12 @@ public class CredentialsClient {
     public static CredentialsClient fromEnv() {
         String url = System.getenv("CREDENTIALS_URL");
         if (url == null || url.isEmpty()) url = System.getenv("CREDENTIALS_BASE_URL");
+        if (url == null || url.isEmpty()) url = "https://credentials.one";
         return new CredentialsClient(url, System.getenv("CREDENTIALS_TOKEN"), System.getenv("CREDENTIALS_KEY"));
     }
 
     private static String normalizeApiRoot(String baseUrl) {
-        if (baseUrl == null || baseUrl.trim().isEmpty()) {
-            throw new CredentialsException("baseUrl is required", 400, "VALIDATION_ERROR");
-        }
-        String t = baseUrl.trim().replaceAll("/+$", "");
+        String t = (baseUrl == null || baseUrl.trim().isEmpty() ? "https://credentials.one" : baseUrl.trim()).replaceAll("/+$", "");
         if (t.endsWith("/api/v1")) return t;
         if (t.endsWith("/api")) return t + "/v1";
         return t + "/api/v1";

@@ -34,11 +34,8 @@ import {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const METADATA_PATCH_KEYS = new Set(['isFavorite', 'folderId']);
 
-function normalizeApiRoot(baseUrl: string): string {
-  const trimmed = baseUrl.trim().replace(/\/+$/, '');
-  if (!trimmed) {
-    throw new ValidationError('baseUrl is required.');
-  }
+function normalizeApiRoot(baseUrl?: string): string {
+  const trimmed = (baseUrl || 'https://credentials.one').trim().replace(/\/+$/, '');
   if (trimmed.endsWith('/api/v1')) return trimmed;
   if (trimmed.endsWith('/api')) return `${trimmed}/v1`;
   return `${trimmed}/api/v1`;
@@ -95,7 +92,7 @@ export class CredentialsClient {
    * - `CREDENTIALS_KEY` (`sf_kek_...`, optional for server-mode tokens)
    */
   static fromEnv(env: Record<string, string | undefined> = process.env): CredentialsClient {
-    const baseUrl = env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || '';
+    const baseUrl = env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || 'https://credentials.one';
     const token = env.CREDENTIALS_TOKEN || '';
     const decryptionKey = env.CREDENTIALS_KEY || undefined;
     return new CredentialsClient({ baseUrl, token, decryptionKey });

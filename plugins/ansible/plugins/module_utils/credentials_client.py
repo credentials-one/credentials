@@ -42,9 +42,7 @@ class VaultClient:
         clean_token = (token or "").strip()
         if not clean_token or clean_token.startswith(API_TOKEN_LOCAL_KEY_PREFIX) or not clean_token.startswith(API_TOKEN_PREFIX):
             raise ValueError("A valid sf_pat_... API token is required (never pass sf_kek_... as token).")
-        trimmed = (base_url or "").strip().rstrip("/")
-        if not trimmed:
-            raise ValueError("base_url is required.")
+        trimmed = (base_url or "https://credentials.one").strip().rstrip("/")
         self.api_root = trimmed if trimmed.endswith("/api/v1") else (f"{trimmed}/v1" if trimmed.endswith("/api") else f"{trimmed}/api/v1")
         self._token = clean_token
         self._dek = decryption_key.strip() if decryption_key and decryption_key.strip() else None

@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.7)"
+        description: "Release version without leading v (e.g. 1.0.8)"
         required: true
-        default: "1.0.7"
+        default: "1.0.8"
   push:
     tags:
       - "integrations-v*"

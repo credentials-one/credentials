@@ -17,7 +17,7 @@ Puppet::Functions.create_function(:'credentials_one::secret') do
   end
 
   def secret(item_ref, field = 'password', options = {})
-    base_url = options['base_url'] || ENV['CREDENTIALS_URL'] || ENV['CREDENTIALS_BASE_URL']
+    base_url = options['base_url'] || ENV['CREDENTIALS_URL'] || ENV['CREDENTIALS_BASE_URL'] || 'https://credentials.one'
     token = options['token'] || ENV['CREDENTIALS_TOKEN']
     dek = options['decryption_key'] || ENV['CREDENTIALS_KEY']
 

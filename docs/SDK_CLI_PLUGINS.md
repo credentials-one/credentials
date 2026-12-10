@@ -8,7 +8,7 @@ For full step-by-step publishing instructions across every registry, see [PUBLIS
 
 | Variable | Purpose | Notes |
 |---|---|---|
-| `CREDENTIALS_URL` (or `CREDENTIALS_BASE_URL`) | Vault base URL (e.g. `https://credentials.one`) | Automatically normalized to `/api/v1` |
+| `CREDENTIALS_URL` (or `CREDENTIALS_BASE_URL`) | Optional vault base URL override | Defaults to `https://credentials.one`; automatically normalized to `/api/v1` |
 | `CREDENTIALS_TOKEN` | Personal Access Token (`sf_pat_...`) | Sent in `Authorization: Bearer ...` |
 | `CREDENTIALS_KEY` | Local-mode decryption key (`sf_kek_...`) | **Never transmitted**; used locally for HKDF-SHA256 |
 
@@ -35,6 +35,6 @@ For full step-by-step publishing instructions across every registry, see [PUBLIS
 
 ## Terraform
 
-The [Credentials.one Terraform provider](https://registry.terraform.io/providers/credentials-one/credentials-one/latest) reads existing vault items by UUID or title, manages personal vault items, and generates passwords. For Local-mode vault operations, set `CREDENTIALS_URL`, `CREDENTIALS_TOKEN`, and `CREDENTIALS_KEY` on the Terraform runner. The runner decrypts item fields, so protect its state and saved plans.
+The [Credentials.one Terraform provider](https://registry.terraform.io/providers/credentials-one/credentials-one/latest) reads existing vault items by UUID or title, manages personal vault items, and generates passwords. For Local-mode vault operations, set `CREDENTIALS_TOKEN` and `CREDENTIALS_KEY` on the Terraform runner. The runner decrypts item fields, so protect its state and saved plans. Set `CREDENTIALS_URL` only when using a self-hosted instance.
 
 Start with the [provider setup guide](../plugins/terraform/docs/index.md) or use the [service account example](../plugins/terraform/examples/main.tf) to store a generated password in the vault.

@@ -148,7 +148,7 @@ export interface DeleteResponse {
 
 export interface CredentialsClientConfig {
   /** Base URL of the Credentials instance or `/api/v1` endpoint (e.g. https://vault.example.com). */
-  baseUrl: string;
+  baseUrl?: string;
   /** Personal access token (`sf_pat_...`). */
   token: string;
   /** Local-mode decryption key (`sf_kek_...`). Never sent to the server. */

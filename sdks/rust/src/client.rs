@@ -78,10 +78,8 @@ impl CredentialsClient {
                 ));
             }
         }
-        let trimmed = base_url.trim().trim_end_matches('/');
-        if trimmed.is_empty() {
-            return Err(CredentialsError::Validation("base_url is required".into()));
-        }
+        let supplied_url = if base_url.trim().is_empty() { "https://credentials.one" } else { base_url };
+        let trimmed = supplied_url.trim().trim_end_matches('/');
         let api_root = if trimmed.ends_with("/api/v1") {
             trimmed.to_string()
         } else if trimmed.ends_with("/api") {
@@ -105,7 +103,7 @@ impl CredentialsClient {
     pub fn from_env() -> Result<Self, CredentialsError> {
         let url = std::env::var("CREDENTIALS_URL")
             .or_else(|_| std::env::var("CREDENTIALS_BASE_URL"))
-            .unwrap_or_default();
+            .unwrap_or_else(|_| "https://credentials.one".to_string());
         let token = std::env::var("CREDENTIALS_TOKEN").unwrap_or_default();
         let key = std::env::var("CREDENTIALS_KEY").ok();
         Self::new(&url, &token, key.as_deref())

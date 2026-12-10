@@ -43,7 +43,7 @@ type Client struct {
 func normalizeAPIRoot(baseURL string) (string, error) {
 	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if trimmed == "" {
-		return "", &APIError{Code: "VALIDATION_ERROR", Message: "BaseURL is required"}
+		trimmed = "https://credentials.one"
 	}
 	if strings.HasSuffix(trimmed, "/api/v1") {
 		return trimmed, nil
@@ -110,6 +110,9 @@ func NewClientFromEnv() (*Client, error) {
 	baseURL := os.Getenv("CREDENTIALS_URL")
 	if baseURL == "" {
 		baseURL = os.Getenv("CREDENTIALS_BASE_URL")
+	}
+	if baseURL == "" {
+		baseURL = "https://credentials.one"
 	}
 	return NewClient(Config{
 		BaseURL:       baseURL,

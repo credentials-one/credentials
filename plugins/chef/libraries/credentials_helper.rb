@@ -16,13 +16,14 @@ module CredentialsOne
     SERVER_KEK_INFO = 'credentials-api-token-v1'
     UUID_RE = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
 
-    def initialize(base_url:, token:, decryption_key: nil)
+    def initialize(base_url: 'https://credentials.one', token:, decryption_key: nil)
       raise ArgumentError, 'API token (sf_pat_...) is required' if token.to_s.strip.empty?
       raise ArgumentError, 'Refusing to send sf_kek_... as bearer token' if token.start_with?(API_TOKEN_LOCAL_KEY_PREFIX)
       raise ArgumentError, 'Token must start with sf_pat_' unless token.start_with?(API_TOKEN_PREFIX)
 
-      trimmed = base_url.to_s.strip.sub(%r{/+$}, '')
-      raise ArgumentError, 'base_url is required' if trimmed.empty?
+      trimmed = base_url.to_s.strip
+      trimmed = 'https://credentials.one' if trimmed.empty?
+      trimmed = trimmed.sub(%r{/+$}, '')
 
       @api_root = trimmed.end_with?('/api/v1') ? trimmed : (trimmed.end_with?('/api') ? "#{trimmed}/v1" : "#{trimmed}/api/v1")
       @token = token.strip
@@ -34,7 +35,7 @@ module CredentialsOne
     def self.from_env_or_node(node = nil)
       cfg = node && (node['credentials-one'] || node['credentials_one']) ? (node['credentials-one'] || node['credentials_one']) : {}
       new(
-        base_url: ENV['CREDENTIALS_URL'] || ENV['CREDENTIALS_BASE_URL'] || cfg['base_url'].to_s,
+        base_url: ENV['CREDENTIALS_URL'] || ENV['CREDENTIALS_BASE_URL'] || (cfg['base_url'].to_s.empty? ? 'https://credentials.one' : cfg['base_url']),
         token: ENV['CREDENTIALS_TOKEN'] || cfg['token'].to_s,
         decryption_key: ENV['CREDENTIALS_KEY'] || cfg['decryption_key']
       )

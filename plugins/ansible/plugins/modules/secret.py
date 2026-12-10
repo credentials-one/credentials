@@ -62,7 +62,7 @@ def main() -> None:
     )
 
     p = module.params
-    base_url = p["base_url"] or os.environ.get("CREDENTIALS_URL") or os.environ.get("CREDENTIALS_BASE_URL") or ""
+    base_url = p["base_url"] or os.environ.get("CREDENTIALS_URL") or os.environ.get("CREDENTIALS_BASE_URL") or "https://credentials.one"
     token = p["token"] or os.environ.get("CREDENTIALS_TOKEN") or ""
     dek = p["decryption_key"] or os.environ.get("CREDENTIALS_KEY")
 

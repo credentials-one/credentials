@@ -56,6 +56,8 @@ public class CredentialsVaultGlobalConfig extends GlobalConfiguration {
 
     public CredentialsClient newClient() {
         String url = (baseUrl != null && !baseUrl.isBlank()) ? baseUrl : System.getenv("CREDENTIALS_URL");
+        if (url == null || url.isBlank()) url = System.getenv("CREDENTIALS_BASE_URL");
+        if (url == null || url.isBlank()) url = "https://credentials.one";
         String tok = (token != null) ? token.getPlainText() : System.getenv("CREDENTIALS_TOKEN");
         String key = (decryptionKey != null) ? decryptionKey.getPlainText() : System.getenv("CREDENTIALS_KEY");
         return new CredentialsClient(url, tok, key);

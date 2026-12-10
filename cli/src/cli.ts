@@ -142,7 +142,7 @@ function boolFlag(flags: ParsedArgs['flags'], key: string): boolean {
 }
 
 function createClient(flags: ParsedArgs['flags'], env: Record<string, string | undefined>): CredentialsClient {
-  const baseUrl = strFlag(flags, 'url') || env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || '';
+  const baseUrl = strFlag(flags, 'url') || env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || 'https://credentials.one';
   const token = strFlag(flags, 'token') || env.CREDENTIALS_TOKEN || '';
   const decryptionKey = strFlag(flags, 'key') || env.CREDENTIALS_KEY || undefined;
   return new CredentialsClient({ baseUrl, token, decryptionKey });

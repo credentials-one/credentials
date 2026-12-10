@@ -29,10 +29,7 @@ final class Client
             throw new CredentialsException('decryptionKey must start with sf_kek_.', 400, 'VALIDATION_ERROR');
         }
 
-        $trimmed = rtrim(trim($baseUrl), '/');
-        if ($trimmed === '') {
-            throw new CredentialsException('baseUrl is required.', 400, 'VALIDATION_ERROR');
-        }
+        $trimmed = rtrim(trim($baseUrl ?: 'https://credentials.one'), '/');
         $this->apiRoot = str_ends_with($trimmed, '/api/v1')
             ? $trimmed
             : (str_ends_with($trimmed, '/api') ? $trimmed . '/v1' : $trimmed . '/api/v1');
@@ -42,10 +39,15 @@ final class Client
 
     public static function fromEnv(): self
     {
-        $url = getenv('CREDENTIALS_URL') ?: (getenv('CREDENTIALS_BASE_URL') ?: '');
+        $url = getenv('CREDENTIALS_URL') ?: (getenv('CREDENTIALS_BASE_URL') ?: 'https://credentials.one');
         $token = getenv('CREDENTIALS_TOKEN') ?: '';
         $key = getenv('CREDENTIALS_KEY') ?: null;
         return new self($url, $token, $key);
+    }
+
+    public static function forCredentialsOne(string $token, ?string $decryptionKey = null): self
+    {
+        return new self('https://credentials.one', $token, $decryptionKey);
     }
 
     /** @return array<string, mixed> */

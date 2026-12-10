@@ -14,13 +14,12 @@ module PuppetX
       LOCAL_KEK_INFO = 'credentials-api-token-kek-v2'
       SERVER_KEK_INFO = 'credentials-api-token-v1'
 
-      def initialize(base_url:, token:, decryption_key: nil)
+      def initialize(token:, base_url: 'https://credentials.one', decryption_key: nil)
         raise ArgumentError, 'API token (sf_pat_...) is required' if token.to_s.strip.empty?
         raise ArgumentError, 'Refusing to send sf_kek_... as bearer token' if token.start_with?('sf_kek_')
         raise ArgumentError, 'API token must start with sf_pat_' unless token.start_with?('sf_pat_')
 
-        trimmed = base_url.to_s.strip.sub(%r{/+$}, '')
-        raise ArgumentError, 'base_url is required' if trimmed.empty?
+        trimmed = (base_url.to_s.strip.empty? ? 'https://credentials.one' : base_url.to_s.strip).sub(%r{/+$}, '')
 
         @api_root = trimmed.end_with?('/api/v1') ? trimmed : (trimmed.end_with?('/api') ? "#{trimmed}/v1" : "#{trimmed}/api/v1")
         @token = token.strip

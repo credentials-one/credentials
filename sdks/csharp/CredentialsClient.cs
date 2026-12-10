@@ -21,6 +21,9 @@ public sealed class CredentialsClient : IDisposable
     private readonly HttpClient _http;
     private UnwrappedVaultKeys? _cachedVault;
 
+    public static CredentialsClient ForCredentialsOne(string token, string? decryptionKey = null, HttpClient? httpClient = null)
+        => new("https://credentials.one", token, decryptionKey, httpClient);
+
     public CredentialsClient(string baseUrl, string token, string? decryptionKey = null, HttpClient? httpClient = null)
     {
         if (string.IsNullOrWhiteSpace(token))
@@ -45,7 +48,7 @@ public sealed class CredentialsClient : IDisposable
     {
         var url = Environment.GetEnvironmentVariable("CREDENTIALS_URL")
             ?? Environment.GetEnvironmentVariable("CREDENTIALS_BASE_URL")
-            ?? "";
+            ?? "https://credentials.one";
         var token = Environment.GetEnvironmentVariable("CREDENTIALS_TOKEN") ?? "";
         var key = Environment.GetEnvironmentVariable("CREDENTIALS_KEY");
         return new CredentialsClient(url, token, key);
@@ -53,9 +56,7 @@ public sealed class CredentialsClient : IDisposable
 
     private static string NormalizeApiRoot(string baseUrl)
     {
-        var trimmed = (baseUrl ?? "").Trim().TrimEnd('/');
-        if (string.IsNullOrEmpty(trimmed))
-            throw new CredentialsException("baseUrl is required.", 400);
+        var trimmed = (string.IsNullOrWhiteSpace(baseUrl) ? "https://credentials.one" : baseUrl).Trim().TrimEnd('/');
         if (trimmed.EndsWith("/api/v1", StringComparison.Ordinal)) return trimmed;
         if (trimmed.EndsWith("/api", StringComparison.Ordinal)) return trimmed + "/v1";
         return trimmed + "/api/v1";

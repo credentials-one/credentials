@@ -14,7 +14,7 @@ In the Credentials.one web app, open **Settings → Developer → API tokens** a
 
 | Provider argument | Environment variable | Value |
 | --- | --- | --- |
-| `base_url` | `CREDENTIALS_URL` (or `CREDENTIALS_BASE_URL`) | Required. Use `https://credentials.one` or your instance URL. |
+| `base_url` | `CREDENTIALS_URL` (or `CREDENTIALS_BASE_URL`) | Optional. Defaults to `https://credentials.one`; set for a self-hosted instance. |
 | `token` | `CREDENTIALS_TOKEN` | Required. Supply the `sf_pat_…` token from your secret store. |
 | `decryption_key` | `CREDENTIALS_KEY` | Supply the matching `sf_kek_…` key for Local-mode item operations. The provider uses it on the runner. |
 

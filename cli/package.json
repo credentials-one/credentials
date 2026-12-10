@@ -1,6 +1,6 @@
 {
   "name": "credentials-one",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Zero-knowledge CLI for Credentials.one vault secrets, DevOps pipelines, and CI/CD injection",
   "license": "Apache-2.0",
   "author": "Credentials.one <packages@credentials.one>",
@@ -25,7 +25,7 @@
     "test": "npm run build && node --test tests/*.test.cjs"
   },
   "devDependencies": {
-    "@credentials-one/sdk": "1.0.7",
+    "@credentials-one/sdk": "1.0.8",
     "@types/node": "^22.9.0",
     "esbuild": "^0.21.5",
     "typescript": "^5.7.2"

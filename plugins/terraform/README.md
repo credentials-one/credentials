@@ -4,7 +4,7 @@ The official Credentials.one provider lets Terraform read existing vault items, 
 
 ## Getting started
 
-Follow the [provider setup guide](docs/index.md) to create a scoped API token, supply the runner environment, and look up your first item. With a Local token, the provider decrypts vault fields on the runner. Terraform can retain plaintext values in state and saved plans, so restrict access to both.
+Follow the [provider setup guide](docs/index.md) to create a scoped API token, supply the runner environment, and look up your first item. The base URL defaults to `https://credentials.one`; set it only for a self-hosted instance. With a Local token, the provider decrypts vault fields on the runner. Terraform can retain plaintext values in state and saved plans, so restrict access to both.
 
 | Terraform block | Use |
 | --- | --- |
@@ -28,7 +28,7 @@ The standalone public repository is `credentials-one/terraform-provider-credenti
 1. Create or select an RSA or DSA GPG signing key. The Terraform Registry does not accept ECC signing keys.
 2. Add the ASCII-armored **public** key under Terraform Registry **User Settings → Signing Keys**. Export it with `gpg --armor --export <KEY_ID>`.
 3. In the standalone GitHub repository, add `GPG_PRIVATE_KEY` with the ASCII-armored private key (`gpg --armor --export-secret-keys <KEY_ID>`) and `PASSPHRASE` with that key's passphrase. Keep the private key and passphrase out of Git.
-4. Commit changes and push a new semantic version tag such as `v1.0.1`. Never replace an existing release tag.
+4. Commit changes and push a new semantic version tag such as `v1.0.8`. Never replace an existing release tag.
 5. Confirm the GitHub release contains the provider ZIPs, registry manifest, `SHA256SUMS`, and `SHA256SUMS.sig`. For the first Registry listing, select **Publish → Provider** in Terraform Registry after the signed release is ready.
 
 The repository's release workflow fails if signing secrets are absent; it does not publish unsigned releases. See [HashiCorp's provider publishing guide](https://developer.hashicorp.com/terraform/registry/providers/publishing) for the current Registry requirements.

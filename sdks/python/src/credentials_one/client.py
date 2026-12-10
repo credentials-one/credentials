@@ -33,9 +33,7 @@ METADATA_PATCH_KEYS = {"isFavorite", "folderId"}
 
 
 def _normalize_api_root(base_url: str) -> str:
-    trimmed = (base_url or "").strip().rstrip("/")
-    if not trimmed:
-        raise ValidationError("base_url is required.")
+    trimmed = (base_url or "https://credentials.one").strip().rstrip("/")
     if trimmed.endswith("/api/v1"):
         return trimmed
     if trimmed.endswith("/api"):
@@ -48,8 +46,8 @@ class CredentialsClient:
 
     def __init__(
         self,
-        base_url: str,
-        token: str,
+        base_url: str = "https://credentials.one",
+        token: str = "",
         decryption_key: str | None = None,
         timeout: float = 30.0,
         max_retries: int = 1,
@@ -79,7 +77,7 @@ class CredentialsClient:
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> CredentialsClient:
         source = env if env is not None else os.environ
-        base_url = source.get("CREDENTIALS_URL") or source.get("CREDENTIALS_BASE_URL") or ""
+        base_url = source.get("CREDENTIALS_URL") or source.get("CREDENTIALS_BASE_URL") or "https://credentials.one"
         token = source.get("CREDENTIALS_TOKEN") or ""
         decryption_key = source.get("CREDENTIALS_KEY") or None
         return cls(base_url=base_url, token=token, decryption_key=decryption_key)

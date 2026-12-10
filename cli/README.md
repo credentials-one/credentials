@@ -13,7 +13,8 @@ npx credentials-one --help
 ## Configuration
 
 ```bash
-export CREDENTIALS_URL="https://vault.example.com"
+# Optional: defaults to https://credentials.one. Set only for self-hosted instances.
+# export CREDENTIALS_URL="https://vault.example.com"
 export CREDENTIALS_TOKEN="sf_pat_..."
 export CREDENTIALS_KEY="sf_kek_..." # Local tokens only (never sent to server)
 ```
