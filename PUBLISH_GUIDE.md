@@ -1,13 +1,13 @@
 # Publish the Credentials.one integrations
 
-This runbook covers the CLI, eight SDKs and seven DevOps integrations. Use Bash on Linux or macOS for the commands below. Start each numbered section at the root of the checkout named in that section. These steps describe the coordinated `1.0.3` release. Choose the intended version once and keep it exported in the shell.
+This runbook covers the CLI, eight SDKs and seven DevOps integrations. Use Bash on Linux or macOS for the commands below. Start each numbered section at the root of the checkout named in that section. These steps describe the coordinated `1.0.4` release. Choose the intended version once and keep it exported in the shell.
 
 ## 1. Check the release candidate locally
 
 Use Node 24 with npm, Git and Python 3.11 or later. From the product repository:
 
 ```bash
-export VERSION=1.0.3
+export VERSION=1.0.4
 export ARTIFACTS="$(mktemp -d)"
 python3 -m venv "$ARTIFACTS/venv"
 source "$ARTIFACTS/venv/bin/activate"

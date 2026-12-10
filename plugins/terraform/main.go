@@ -9,7 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 )
 
-var version = "1.0.3"
+var version = "1.0.4"
 
 func main() {
 	var debug bool

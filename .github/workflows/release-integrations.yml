@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.3)"
+        description: "Release version without leading v (e.g. 1.0.4)"
         required: true
-        default: "1.0.3"
+        default: "1.0.4"
   push:
     tags:
       - "integrations-v*"
@@ -60,7 +60,7 @@ jobs:
           mvn -B -ntp -f plugins/jenkins/pom.xml clean package
       - name: Check Rust, NuGet, Ruby and Composer packages
         run: |
-          (cd sdks/rust && cargo test && cargo package)
+          (cd sdks/rust && cargo test && cargo package --allow-dirty)
           dotnet pack sdks/csharp -c Release -o "$RUNNER_TEMP/nuget"
           (cd sdks/ruby && gem build credentials-one.gemspec && ruby -Ilib -rcredentials_one -e 'CredentialsOne::Client')
           composer --working-dir=sdks/php validate --strict

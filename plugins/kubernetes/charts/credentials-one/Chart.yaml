@@ -2,8 +2,8 @@ apiVersion: v2
 name: credentials-one
 description: Zero-knowledge Kubernetes Operator for syncing Credentials.one vault items into cluster Secrets
 type: application
-version: 1.0.3
-appVersion: "1.0.3"
+version: 1.0.4
+appVersion: "1.0.4"
 keywords:
   - credentials-one
   - credentials

@@ -1,6 +1,6 @@
 {
   "name": "@credentials-one/sdk",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Official JavaScript/TypeScript SDK for Credentials.one zero-knowledge vault (/api/v1)",
   "license": "Apache-2.0",
   "author": "Credentials.one <packages@credentials.one>",
