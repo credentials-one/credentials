@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const LOCAL_NPM_CACHE = path.join(ROOT, '.tmp-npm-cache');
+const LOCAL_NPM_CACHE = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'credentials-npm-'));
 
 function run(cmd, args, cwd = ROOT) {
   return execFileSync(cmd, args, {
@@ -130,4 +130,4 @@ for (const rel of requiredFiles) {
     JSON.parse(fs.readFileSync(full, 'utf8'));
   }
 }
-console.log(`   OK: All ${requiredFiles.length} package manifests and build artifacts verified.`);
+console.log(`   OK: Checked ${requiredFiles.length} paths for presence and parsed JSON manifests. See PUBLISH_GUIDE.md for native tests.`);

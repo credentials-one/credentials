@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -64,7 +65,7 @@ func newInClusterK8sClient() (*k8sClient, error) {
 	pool.AppendCertsFromPEM(caBytes)
 	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
 	return &k8sClient{
-		baseURL: fmt.Sprintf("https://%s:%s", host, port),
+		baseURL: "https://" + net.JoinHostPort(host, port),
 		token:   strings.TrimSpace(string(tokenBytes)),
 		http:    &http.Client{Transport: tr, Timeout: 20 * time.Second},
 	}, nil
@@ -97,96 +98,139 @@ func (k *k8sClient) do(ctx context.Context, method, path string, body any) (int,
 	return resp.StatusCode, data, err
 }
 
-func reconcileOnce(ctx context.Context, k8s *k8sClient, vault *credentials.Client) error {
+func reconcileOnce(ctx context.Context, k8s *k8sClient, vault *credentials.Client) (time.Duration, error) {
 	status, raw, err := k8s.do(ctx, http.MethodGet, "/apis/credentials.one/v1alpha1/credentialssecrets", nil)
 	if err != nil {
-		return err
+		return 30 * time.Second, err
 	}
 	if status < 200 || status >= 300 {
-		return fmt.Errorf("list CRDs HTTP %d: %s", status, string(raw))
+		return 30 * time.Second, fmt.Errorf("list CRDs HTTP %d: %s", status, string(raw))
 	}
 
 	var list struct {
 		Items []CredentialsSecretCR `json:"items"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
-		return err
+		return 30 * time.Second, err
 	}
 
+	interval := refreshInterval(list.Items)
 	for _, cr := range list.Items {
-		ns := cr.Metadata.Namespace
-		if ns == "" {
-			ns = "default"
+		if err := syncSecret(ctx, k8s, vault, cr); err != nil {
+			log.Printf("[reconcile] %s/%s: %v", cr.Metadata.Namespace, cr.Metadata.Name, err)
 		}
-		secretData := map[string]string{}
-		for _, m := range cr.Spec.Data {
-			item, err := vault.ResolveItem(ctx, m.Item)
-			if err != nil {
-				log.Printf("[reconcile] %s/%s failed resolving %q: %v", ns, cr.Metadata.Name, m.Item, err)
-				continue
-			}
-			field := m.Field
-			if field == "" {
-				field = "password"
-			}
-			var val string
-			if field == "password" {
-				pw, _, err := vault.GetItemPassword(ctx, item.ID)
-				if err != nil {
-					log.Printf("[reconcile] %s/%s failed reading password: %v", ns, cr.Metadata.Name, err)
-					continue
-				}
-				val = pw
-			} else if rawVal, ok := item.Data[field].(string); ok {
-				val = rawVal
-			}
-			secretData[m.SecretKey] = base64.StdEncoding.EncodeToString([]byte(val))
-		}
+	}
+	return interval, nil
+}
 
-		secretType := cr.Spec.TargetSecretType
-		if secretType == "" {
-			secretType = "Opaque"
+func refreshInterval(items []CredentialsSecretCR) time.Duration {
+	seconds := 300
+	for _, item := range items {
+		if item.Spec.RefreshIntervalSeconds > 0 && item.Spec.RefreshIntervalSeconds < seconds {
+			seconds = item.Spec.RefreshIntervalSeconds
 		}
-		secretObj := map[string]any{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]any{
-				"name":      cr.Spec.TargetSecretName,
-				"namespace": ns,
-				"ownerReferences": []map[string]any{
-					{
-						"apiVersion": "credentials.one/v1alpha1",
-						"kind":       "CredentialsSecret",
-						"name":       cr.Metadata.Name,
-						"uid":        cr.Metadata.UID,
-						"controller": true,
-					},
-				},
-				"annotations": map[string]string{
-					"credentials.one/synced-at": time.Now().UTC().Format(time.RFC3339),
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+func syncSecret(ctx context.Context, k8s *k8sClient, vault *credentials.Client, cr CredentialsSecretCR) error {
+	ns := cr.Metadata.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	secretData := map[string]string{}
+	for _, m := range cr.Spec.Data {
+		item, err := vault.ResolveItem(ctx, m.Item)
+		if err != nil {
+			return fmt.Errorf("resolve mapping %q: %w", m.SecretKey, err)
+		}
+		field := m.Field
+		if field == "" {
+			field = "password"
+		}
+		var val string
+		if field == "password" {
+			pw, _, err := vault.GetItemPassword(ctx, item.ID)
+			if err != nil {
+				return fmt.Errorf("read password for mapping %q: %w", m.SecretKey, err)
+			}
+			val = pw
+		} else if rawVal, ok := item.Data[field].(string); ok {
+			val = rawVal
+		} else {
+			return fmt.Errorf("missing string field %q for mapping %q", field, m.SecretKey)
+		}
+		secretData[m.SecretKey] = base64.StdEncoding.EncodeToString([]byte(val))
+	}
+
+	secretType := cr.Spec.TargetSecretType
+	if secretType == "" {
+		secretType = "Opaque"
+	}
+	secretObj := map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata": map[string]any{
+			"name":      cr.Spec.TargetSecretName,
+			"namespace": ns,
+			"ownerReferences": []map[string]any{
+				{
+					"apiVersion": "credentials.one/v1alpha1",
+					"kind":       "CredentialsSecret",
+					"name":       cr.Metadata.Name,
+					"uid":        cr.Metadata.UID,
+					"controller": true,
 				},
 			},
-			"type": secretType,
-			"data": secretData,
-		}
+			"annotations": map[string]string{
+				"credentials.one/synced-at": time.Now().UTC().Format(time.RFC3339),
+			},
+		},
+		"type": secretType,
+		"data": secretData,
+	}
 
-		getPath := fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", ns, cr.Spec.TargetSecretName)
-		code, _, err := k8s.do(ctx, http.MethodGet, getPath, nil)
-		if err != nil {
-			log.Printf("[reconcile] error checking secret %s: %v", getPath, err)
-			continue
+	getPath := fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", ns, cr.Spec.TargetSecretName)
+	code, existing, err := k8s.do(ctx, http.MethodGet, getPath, nil)
+	if err != nil {
+		return err
+	}
+	method, endpoint := http.MethodPost, fmt.Sprintf("/api/v1/namespaces/%s/secrets", ns)
+	switch code {
+	case http.StatusNotFound:
+	case http.StatusOK:
+		var current struct {
+			Metadata struct {
+				ResourceVersion string `json:"resourceVersion"`
+				Owners          []struct {
+					UID        string `json:"uid"`
+					Controller bool   `json:"controller"`
+				} `json:"ownerReferences"`
+			} `json:"metadata"`
 		}
-		if code == http.StatusNotFound {
-			cCode, cBody, err := k8s.do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/namespaces/%s/secrets", ns), secretObj)
-			if err != nil || cCode >= 300 {
-				log.Printf("[reconcile] create secret %s failed (%d): %v %s", cr.Spec.TargetSecretName, cCode, err, string(cBody))
-			}
-		} else {
-			uCode, uBody, err := k8s.do(ctx, http.MethodPut, getPath, secretObj)
-			if err != nil || uCode >= 300 {
-				log.Printf("[reconcile] update secret %s failed (%d): %v %s", cr.Spec.TargetSecretName, uCode, err, string(uBody))
+		if err := json.Unmarshal(existing, &current); err != nil {
+			return err
+		}
+		owned := false
+		for _, owner := range current.Metadata.Owners {
+			if owner.Controller && cr.Metadata.UID != "" && owner.UID == cr.Metadata.UID {
+				owned = true
 			}
 		}
+		if !owned || current.Metadata.ResourceVersion == "" {
+			return fmt.Errorf("target %s already exists without matching ownership or version", getPath)
+		}
+		secretObj["metadata"].(map[string]any)["resourceVersion"] = current.Metadata.ResourceVersion
+		method, endpoint = http.MethodPut, getPath
+	default:
+		return fmt.Errorf("read target Secret HTTP %d", code)
+	}
+	code, _, err = k8s.do(ctx, method, endpoint, secretObj)
+	if err != nil {
+		return err
+	}
+	if code < 200 || code >= 300 {
+		return fmt.Errorf("write target Secret HTTP %d", code)
 	}
 	return nil
 }
@@ -219,18 +263,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	ticker := time.NewTicker(60 * time.Second)
-	defer ticker.Stop()
-
 	for {
-		if err := reconcileOnce(ctx, k8s, vault); err != nil {
+		interval, err := reconcileOnce(ctx, k8s, vault)
+		if err != nil {
 			log.Printf("[operator] reconcile error: %v", err)
 		}
+		timer := time.NewTimer(interval)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			log.Println("[operator] shutting down")
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
 	}
 }

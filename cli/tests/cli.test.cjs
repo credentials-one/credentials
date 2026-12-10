@@ -5,7 +5,7 @@ const http = require('node:http');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
-const { deriveKek, sealGcm } = require('../../sdks/javascript/dist/cjs/index.js');
+const { deriveKek, sealGcm } = require('@credentials-one/sdk');
 const { runCli } = require('../dist/cli.js');
 
 function createFixture() {

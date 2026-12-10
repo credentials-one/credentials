@@ -49,7 +49,11 @@ struct RsaPrivateJwk {
     q: String,
 }
 
-pub fn derive_kek(decryption_key: &str, kdf_salt_b64: &str, info: Option<&str>) -> Result<[u8; 32], CredentialsError> {
+pub fn derive_kek(
+    decryption_key: &str,
+    kdf_salt_b64: &str,
+    info: Option<&str>,
+) -> Result<[u8; 32], CredentialsError> {
     if decryption_key.is_empty() {
         return Err(CredentialsError::Authentication {
             status: 401,
@@ -67,7 +71,11 @@ pub fn derive_kek(decryption_key: &str, kdf_salt_b64: &str, info: Option<&str>) 
     Ok(okm)
 }
 
-pub fn open_gcm(ciphertext_b64: &str, iv_b64: &str, key: &[u8; 32]) -> Result<Vec<u8>, CredentialsError> {
+pub fn open_gcm(
+    ciphertext_b64: &str,
+    iv_b64: &str,
+    key: &[u8; 32],
+) -> Result<Vec<u8>, CredentialsError> {
     let mut actual_ct = ciphertext_b64.to_string();
     let mut actual_iv = iv_b64.to_string();
     if actual_ct.starts_with("{\"") {
@@ -85,7 +93,9 @@ pub fn open_gcm(ciphertext_b64: &str, iv_b64: &str, key: &[u8; 32]) -> Result<Ve
         .decode(actual_iv)
         .map_err(|e| CredentialsError::Decryption(format!("invalid iv base64: {e}")))?;
     if iv.len() != 12 {
-        return Err(CredentialsError::Decryption("invalid AES-GCM IV length".into()));
+        return Err(CredentialsError::Decryption(
+            "invalid AES-GCM IV length".into(),
+        ));
     }
     let cipher = Aes256Gcm::new_from_slice(key)
         .map_err(|e| CredentialsError::Decryption(format!("invalid AES key: {e}")))?;
@@ -113,12 +123,19 @@ fn decode_biguint(b64u: &str) -> Result<BigUint, CredentialsError> {
     Ok(BigUint::from_bytes_be(&bytes))
 }
 
-pub fn unwrap_vault_keys(decryption_key: &str, bundle: &LocalKeysBundle) -> Result<UnwrappedVaultKeys, CredentialsError> {
+pub fn unwrap_vault_keys(
+    decryption_key: &str,
+    bundle: &LocalKeysBundle,
+) -> Result<UnwrappedVaultKeys, CredentialsError> {
     let default_info = match bundle.key_version {
         Some(v) if v < 2 => API_TOKEN_KEK_INFO,
         _ => API_TOKEN_LOCAL_KEK_INFO,
     };
-    let kek = derive_kek(decryption_key, &bundle.kdf_salt, bundle.info.as_deref().or(Some(default_info)))?;
+    let kek = derive_kek(
+        decryption_key,
+        &bundle.kdf_salt,
+        bundle.info.as_deref().or(Some(default_info)),
+    )?;
 
     let w_vault: KeyBlob = serde_json::from_str(&bundle.wrapped_vault_key)
         .map_err(|e| CredentialsError::Decryption(format!("invalid wrappedVaultKey JSON: {e}")))?;
@@ -127,8 +144,9 @@ pub fn unwrap_vault_keys(decryption_key: &str, bundle: &LocalKeysBundle) -> Resu
         .try_into()
         .map_err(|_| CredentialsError::Decryption("vaultKey must be 32 bytes".into()))?;
 
-    let w_priv: KeyBlob = serde_json::from_str(&bundle.wrapped_private_key)
-        .map_err(|e| CredentialsError::Decryption(format!("invalid wrappedPrivateKey JSON: {e}")))?;
+    let w_priv: KeyBlob = serde_json::from_str(&bundle.wrapped_private_key).map_err(|e| {
+        CredentialsError::Decryption(format!("invalid wrappedPrivateKey JSON: {e}"))
+    })?;
     let priv_bytes = open_gcm(&w_priv.ciphertext, &w_priv.iv, &kek)?;
     let jwk: RsaPrivateJwk = serde_json::from_slice(&priv_bytes)
         .map_err(|e| CredentialsError::Decryption(format!("invalid private JWK: {e}")))?;
@@ -154,16 +172,16 @@ pub fn resolve_item_key(
     vault: &UnwrappedVaultKeys,
 ) -> Result<[u8; 32], CredentialsError> {
     if let Some(wrap_b64) = encrypted_account_key.filter(|s| !s.is_empty()) {
-        let wrap = B64
-            .decode(wrap_b64)
-            .map_err(|e| CredentialsError::Decryption(format!("invalid encryptedAccountKey base64: {e}")))?;
+        let wrap = B64.decode(wrap_b64).map_err(|e| {
+            CredentialsError::Decryption(format!("invalid encryptedAccountKey base64: {e}"))
+        })?;
         let key_bytes = vault
             .private_key
             .decrypt(Oaep::new::<Sha256>(), &wrap)
             .map_err(|e| CredentialsError::Decryption(format!("RSA-OAEP decrypt failed: {e}")))?;
-        return key_bytes
-            .try_into()
-            .map_err(|_| CredentialsError::Decryption("unwrapped item key must be 32 bytes".into()));
+        return key_bytes.try_into().map_err(|_| {
+            CredentialsError::Decryption("unwrapped item key must be 32 bytes".into())
+        });
     }
     Ok(vault.vault_key)
 }

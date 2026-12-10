@@ -13,7 +13,7 @@ export interface CliIo {
   env: Record<string, string | undefined>;
 }
 
-const VERSION = '1.0.0';
+declare const CLI_VERSION: string;
 
 function sanitizeEnvKey(name: string): string {
   return name
@@ -38,7 +38,7 @@ function escapePowerShellSingle(val: string): string {
 }
 
 function printHelp(io: CliIo): void {
-  io.stdout(`credentials v${VERSION} — Zero-knowledge vault CLI
+  io.stdout(`credentials v${CLI_VERSION} — Zero-knowledge vault CLI
 
 Usage:
   credentials <command> [options]
@@ -164,7 +164,7 @@ export async function runCli(argv: string[], io: CliIo = {
   const { positional, flags, passthrough } = parseArgv(argv);
 
   if (flags.version) {
-    io.stdout(`credentials ${VERSION}`);
+    io.stdout(`credentials ${CLI_VERSION}`);
     return 0;
   }
   if (flags.help || positional.length === 0) {

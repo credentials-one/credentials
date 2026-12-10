@@ -9,23 +9,34 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const OUT = path.join(ROOT, '.release-repos');
+const { execFileSync } = require('node:child_process');
+const stagingRoot = path.join(ROOT, '.release-repos');
+fs.mkdirSync(stagingRoot, { recursive: true });
+const OUT = fs.mkdtempSync(path.join(stagingRoot, 'stage-'));
 
-function copyDir(
-  src,
-  dest,
-  exclude = new Set(['node_modules', 'dist', '.venv', '__pycache__', 'target', 'bin', 'obj'])
-) {
+// Only copy repository sources. Local settings, keys and previous packages may
+// exist beside the source when a maintainer builds on their workstation.
+const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'cli', 'sdks', 'plugins'], {
+  cwd: ROOT, encoding: 'utf8',
+}).split('\0'));
+for (const rel of [
+  'cli/scripts/build.js',
+  'plugins/docker/.goreleaser.yml',
+  'plugins/jenkins/src/main/resources/index.jelly',
+  'plugins/terraform/go.sum',
+  'plugins/kubernetes/cmd/operator/main_test.go',
+]) tracked.add(rel);
+
+function copyDir(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
-  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (exclude.has(entry.name)) continue;
-    const s = path.join(src, entry.name);
-    const d = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      copyDir(s, d, exclude);
-    } else {
-      fs.copyFileSync(s, d);
-    }
+  const prefix = path.relative(ROOT, src).split(path.sep).join('/') + '/';
+  for (const rel of tracked) {
+    if (!rel.startsWith(prefix) || rel.includes('/__pycache__/')) continue;
+    const source = path.join(ROOT, rel);
+    if (!fs.lstatSync(source).isFile()) throw new Error('Expected a regular source file: ' + rel);
+    const target = path.join(dest, rel.slice(prefix.length));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(source, target);
   }
 }
 
@@ -38,8 +49,6 @@ function stripLocalGoReplace(goModPath) {
   fs.writeFileSync(goModPath, cleaned.trimEnd() + '\n', 'utf8');
 }
 
-fs.rmSync(OUT, { recursive: true, force: true });
-fs.mkdirSync(OUT, { recursive: true });
 
 // 0. Public ecosystem repo: credentials-one/credentials (SDKs, CLI, plugins, docs, workflows)
 const ecoDest = path.join(OUT, 'credentials');
@@ -50,6 +59,7 @@ copyDir(path.join(ROOT, 'plugins'), path.join(ecoDest, 'plugins'));
 fs.mkdirSync(path.join(ecoDest, 'docs'), { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'docs', 'SDK_CLI_PLUGINS.md'), path.join(ecoDest, 'docs', 'SDK_CLI_PLUGINS.md'));
 fs.mkdirSync(path.join(ecoDest, 'scripts'), { recursive: true });
+fs.copyFileSync(path.join(ROOT, 'scripts', 'check-integration-version.py'), path.join(ecoDest, 'scripts', 'check-integration-version.py'));
 fs.copyFileSync(path.join(ROOT, 'scripts', 'verify-integrations.js'), path.join(ecoDest, 'scripts', 'verify-integrations.js'));
 fs.copyFileSync(path.join(ROOT, 'scripts', 'prepare-standalone-repos.js'), path.join(ecoDest, 'scripts', 'prepare-standalone-repos.js'));
 fs.copyFileSync(path.join(ROOT, 'PUBLISH_GUIDE.md'), path.join(ecoDest, 'PUBLISH_GUIDE.md'));
@@ -68,11 +78,8 @@ fs.writeFileSync(
       private: true,
       license: 'Apache-2.0',
       scripts: { verify: 'node scripts/verify-integrations.js' },
-      devDependencies: {
-        '@types/node': '^22.9.0',
-        esbuild: '^0.21.5',
-        typescript: '^5.7.2',
-      },
+      allowScripts: { 'esbuild@0.21.5': true },
+      workspaces: ['sdks/javascript', 'cli'],
     },
     null,
     2
@@ -99,15 +106,11 @@ Official zero-knowledge CLI, 8 language SDKs, and 7 DevOps tool integrations for
 // 1. CLI (standalone repo: credentials-one/cli)
 const cliDest = path.join(OUT, 'cli');
 copyDir(path.join(ROOT, 'cli'), cliDest);
-// Keep bundled runtime output in standalone cli repo or build via CI
-copyDir(path.join(ROOT, 'cli', 'dist'), path.join(cliDest, 'dist'));
 
 // 2. SDKs (standalone repos: javascript, python, go, java, rust, csharp, ruby, php)
 for (const sdkName of ['javascript', 'python', 'go', 'java', 'rust', 'csharp', 'ruby', 'php']) {
   copyDir(path.join(ROOT, 'sdks', sdkName), path.join(OUT, sdkName));
 }
-// Include compiled JS dist in standalone javascript repo too or let CI build
-copyDir(path.join(ROOT, 'sdks', 'javascript', 'dist'), path.join(OUT, 'javascript', 'dist'));
 
 // 3. terraform-provider-credentials-one (Terraform Registry requires terraform-provider-* repo name)
 const tfDest = path.join(OUT, 'terraform-provider-credentials-one');
@@ -125,8 +128,6 @@ permissions:
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
-    env:
-      HAS_GPG_KEY: \${{ secrets.GPG_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -134,30 +135,21 @@ jobs:
       - uses: actions/setup-go@41dfa10bad2bb2ae585af6ee5bb4d7d973ad74ed # v5
         with:
           go-version: "1.22"
-      - run: go mod tidy
+      - run: go test -mod=readonly ./...
       - uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6
-        if: env.HAS_GPG_KEY == 'true'
         id: import_gpg
         with:
           gpg_private_key: \${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: \${{ secrets.PASSPHRASE }}
       - name: Run GoReleaser (signed)
-        if: env.HAS_GPG_KEY == 'true'
-        uses: goreleaser/goreleaser-action@9c156ee8a17a598857849441385a2041ef570552 # v6
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
-          version: "~> v2"
-          args: release --clean --skip=validate
+          version: v2.20.5
+          args: release --clean
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: \${{ steps.import_gpg.outputs.fingerprint }}
-      - name: Run GoReleaser (unsigned — add GPG_PRIVATE_KEY secret for Terraform Registry)
-        if: env.HAS_GPG_KEY != 'true'
-        uses: goreleaser/goreleaser-action@9c156ee8a17a598857849441385a2041ef570552 # v6
-        with:
-          version: "~> v2"
-          args: release --clean --skip=validate,sign
-        env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+
 `,
   'utf8'
 );
@@ -170,8 +162,9 @@ fs.writeFileSync(
   path.join(dockerDest, 'Dockerfile'),
   `FROM golang:1.22-alpine AS builder
 WORKDIR /src
+ARG VERSION=1.0.0
 COPY . .
-RUN go mod tidy && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/docker-credential-credentials-one .
+RUN go mod tidy && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=\${VERSION}" -o /out/docker-credential-credentials-one .
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=builder /out/docker-credential-credentials-one /usr/local/bin/docker-credential-credentials-one
@@ -201,22 +194,22 @@ jobs:
       - uses: actions/setup-go@41dfa10bad2bb2ae585af6ee5bb4d7d973ad74ed # v5
         with:
           go-version: "1.22"
-      - run: go mod tidy
+      - run: go test -mod=readonly ./...
       - name: Release with Homebrew tap
         if: env.HAS_TAP_TOKEN == 'true'
-        uses: goreleaser/goreleaser-action@9c156ee8a17a598857849441385a2041ef570552 # v6
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
-          version: "~> v2"
-          args: release --clean --skip=validate
+          version: v2.20.5
+          args: release --clean
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: \${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
       - name: Release binaries (skip Homebrew tap until HOMEBREW_TAP_GITHUB_TOKEN is set)
         if: env.HAS_TAP_TOKEN != 'true'
-        uses: goreleaser/goreleaser-action@9c156ee8a17a598857849441385a2041ef570552 # v6
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
-          version: "~> v2"
-          args: release --clean --skip=validate,homebrew
+          version: v2.20.5
+          args: release --clean --skip=homebrew
         env:
           GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
 `,
@@ -255,7 +248,7 @@ ENTRYPOINT ["/usr/local/bin/credentials-one-operator"]
   'utf8'
 );
 
-console.log('Staged repositories under .release-repos/:');
+console.log('Staged repositories under ' + OUT);
 for (const name of fs.readdirSync(OUT)) {
   console.log(' -', name);
 }

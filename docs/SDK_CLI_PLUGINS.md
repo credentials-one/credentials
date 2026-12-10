@@ -1,6 +1,6 @@
 # Credentials.one SDKs, CLI, and DevOps Plugins
 
-Official zero-knowledge SDKs, standalone CLI, and seven publish-ready DevOps integrations built against the `/api/v1` public API (`https://credentials.one`).
+Official zero-knowledge SDKs, standalone CLI, and seven DevOps integrations built against the `/api/v1` public API (`https://credentials.one`).
 
 For full step-by-step publishing instructions across every registry, see [PUBLISH_GUIDE.md](../PUBLISH_GUIDE.md).
 

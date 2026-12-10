@@ -10,10 +10,10 @@ metadata:
 rules:
   - apiGroups: ["credentials.one"]
     resources: ["credentialssecrets", "credentialssecrets/status"]
-    verbs: ["get", "list", "watch", "update", "patch"]
+    verbs: ["get", "list"]
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs: ["get", "create", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

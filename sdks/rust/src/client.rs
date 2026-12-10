@@ -43,10 +43,17 @@ pub struct CredentialsClient {
 }
 
 impl CredentialsClient {
-    pub fn new(base_url: &str, token: &str, decryption_key: Option<&str>) -> Result<Self, CredentialsError> {
+    pub fn new(
+        base_url: &str,
+        token: &str,
+        decryption_key: Option<&str>,
+    ) -> Result<Self, CredentialsError> {
         let clean_token = token.trim();
         if clean_token.is_empty() {
-            return Err(CredentialsError::Authentication { status: 401, message: "API token (sf_pat_...) is required".into() });
+            return Err(CredentialsError::Authentication {
+                status: 401,
+                message: "API token (sf_pat_...) is required".into(),
+            });
         }
         if clean_token.starts_with(API_TOKEN_LOCAL_KEY_PREFIX) {
             return Err(CredentialsError::Authentication {
@@ -55,12 +62,20 @@ impl CredentialsClient {
             });
         }
         if !clean_token.starts_with(API_TOKEN_PREFIX) {
-            return Err(CredentialsError::Authentication { status: 401, message: "API token must start with sf_pat_".into() });
+            return Err(CredentialsError::Authentication {
+                status: 401,
+                message: "API token must start with sf_pat_".into(),
+            });
         }
-        let clean_key = decryption_key.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let clean_key = decryption_key
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
         if let Some(ref k) = clean_key {
             if !k.starts_with(API_TOKEN_LOCAL_KEY_PREFIX) {
-                return Err(CredentialsError::Validation("decryption_key must start with sf_kek_".into()));
+                return Err(CredentialsError::Validation(
+                    "decryption_key must start with sf_kek_".into(),
+                ));
             }
         }
         let trimmed = base_url.trim().trim_end_matches('/');
@@ -75,7 +90,9 @@ impl CredentialsClient {
             format!("{trimmed}/api/v1")
         };
 
-        let http = HttpClient::builder().timeout(Duration::from_secs(30)).build()?;
+        let http = HttpClient::builder()
+            .timeout(Duration::from_secs(30))
+            .build()?;
         Ok(Self {
             api_root,
             token: clean_token.to_string(),
@@ -94,22 +111,35 @@ impl CredentialsClient {
         Self::new(&url, &token, key.as_deref())
     }
 
-    fn ensure_vault(&self, keys: Option<&LocalKeysBundle>) -> Result<UnwrappedVaultKeys, CredentialsError> {
+    fn ensure_vault(
+        &self,
+        keys: Option<&LocalKeysBundle>,
+    ) -> Result<UnwrappedVaultKeys, CredentialsError> {
         let mut guard = self.cached_vault.lock().unwrap();
         if let Some(ref v) = *guard {
             return Ok(v.clone());
         }
-        let dek = self.decryption_key.as_deref().ok_or_else(|| CredentialsError::Authentication {
-            status: 401,
-            message: "CREDENTIALS_KEY (sf_kek_...) is required for local-mode decryption".into(),
-        })?;
-        let bundle = keys.ok_or_else(|| CredentialsError::Decryption("missing local key bundle".into()))?;
+        let dek =
+            self.decryption_key
+                .as_deref()
+                .ok_or_else(|| CredentialsError::Authentication {
+                    status: 401,
+                    message: "CREDENTIALS_KEY (sf_kek_...) is required for local-mode decryption"
+                        .into(),
+                })?;
+        let bundle =
+            keys.ok_or_else(|| CredentialsError::Decryption("missing local key bundle".into()))?;
         let unwrapped = unwrap_vault_keys(dek, bundle)?;
         *guard = Some(unwrapped.clone());
         Ok(unwrapped)
     }
 
-    fn request(&self, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, CredentialsError> {
+    fn request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, CredentialsError> {
         let mut req = self
             .http
             .request(method, format!("{}{}", self.api_root, path))
@@ -121,7 +151,8 @@ impl CredentialsClient {
         let resp = req.send()?;
         let status = resp.status().as_u16();
         let text = resp.text()?;
-        let parsed: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({ "error": text }));
+        let parsed: Value =
+            serde_json::from_str(&text).unwrap_or_else(|_| json!({ "error": text }));
         if (200..300).contains(&status) {
             return Ok(parsed);
         }
@@ -133,16 +164,32 @@ impl CredentialsClient {
             .to_string();
         Err(match status {
             400 => CredentialsError::Validation(msg),
-            401 => CredentialsError::Authentication { status, message: msg },
-            403 => CredentialsError::Forbidden { status, message: msg },
+            401 => CredentialsError::Authentication {
+                status,
+                message: msg,
+            },
+            403 => CredentialsError::Forbidden {
+                status,
+                message: msg,
+            },
             404 => CredentialsError::NotFound(msg),
             422 => CredentialsError::Decryption(msg),
-            429 => CredentialsError::RateLimit { retry_after: None, message: msg },
-            _ => CredentialsError::Http { status, message: msg },
+            429 => CredentialsError::RateLimit {
+                retry_after: None,
+                message: msg,
+            },
+            _ => CredentialsError::Http {
+                status,
+                message: msg,
+            },
         })
     }
 
-    pub fn list_items(&self, limit: Option<u32>, cursor: Option<&str>) -> Result<ListItemsResponse, CredentialsError> {
+    pub fn list_items(
+        &self,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+    ) -> Result<ListItemsResponse, CredentialsError> {
         let mut qs = Vec::new();
         if let Some(l) = limit {
             qs.push(format!("limit={l}"));
@@ -150,7 +197,11 @@ impl CredentialsClient {
         if let Some(c) = cursor {
             qs.push(format!("cursor={}", urlencoding::encode(c)));
         }
-        let path = if qs.is_empty() { "/items".to_string() } else { format!("/items?{}", qs.join("&")) };
+        let path = if qs.is_empty() {
+            "/items".to_string()
+        } else {
+            format!("/items?{}", qs.join("&"))
+        };
         let val = self.request(reqwest::Method::GET, &path, None)?;
         let mut res: ListItemsResponse = serde_json::from_value(val)
             .map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")))?;
@@ -159,7 +210,9 @@ impl CredentialsClient {
             let vault = self.ensure_vault(res.keys.as_ref())?;
             for item in &mut res.items {
                 if let (Some(ed), Some(iv)) = (&item.encrypted_data, &item.iv) {
-                    if let Ok(plain) = decrypt_item_payload(ed, iv, item.encrypted_account_key.as_deref(), &vault) {
+                    if let Ok(plain) =
+                        decrypt_item_payload(ed, iv, item.encrypted_account_key.as_deref(), &vault)
+                    {
                         item.data = Some(plain);
                     }
                 }
@@ -171,14 +224,25 @@ impl CredentialsClient {
     pub fn get_item_password(&self, id: &str) -> Result<Option<String>, CredentialsError> {
         let path = format!("/items/{}/password", urlencoding::encode(id));
         let val = self.request(reqwest::Method::GET, &path, None)?;
-        let item: VaultItem = serde_json::from_value(val.clone())
+        if val.get("password").is_some() {
+            return Ok(val
+                .get("password")
+                .and_then(Value::as_str)
+                .map(str::to_owned));
+        }
+        let item: VaultItem = serde_json::from_value(val)
             .map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")))?;
         if let (Some(ed), Some(iv)) = (&item.encrypted_data, &item.iv) {
             let vault = self.ensure_vault(item.keys.as_ref())?;
             let data = decrypt_item_payload(ed, iv, item.encrypted_account_key.as_deref(), &vault)?;
-            return Ok(data.get("password").and_then(|v| v.as_str()).map(str::to_string));
+            return Ok(data
+                .get("password")
+                .and_then(|v| v.as_str())
+                .map(str::to_string));
         }
-        Ok(val.get("password").and_then(|v| v.as_str()).map(str::to_string))
+        Err(CredentialsError::Decryption(
+            "password response has no password or encrypted item".into(),
+        ))
     }
 
     pub fn create_item(&self, fields: Map<String, Value>) -> Result<VaultItem, CredentialsError> {
@@ -186,24 +250,37 @@ impl CredentialsClient {
             let listed = self.list_items(Some(1), None)?;
             let vault = self.ensure_vault(listed.keys.as_ref())?;
             let mut payload = fields.clone();
-            payload.entry("type").or_insert_with(|| Value::String("login".into()));
+            payload
+                .entry("type")
+                .or_insert_with(|| Value::String("login".into()));
             let payload_val = Value::Object(payload);
             let (enc_data, iv, enc_key) = encrypt_new_item_payload(&payload_val, &vault)?;
             let created = self.request(
                 reqwest::Method::POST,
                 "/items",
-                Some(&json!({ "encryptedData": enc_data, "iv": iv, "encryptedAccountKey": enc_key })),
+                Some(
+                    &json!({ "encryptedData": enc_data, "iv": iv, "encryptedAccountKey": enc_key }),
+                ),
             )?;
             let mut out: VaultItem = serde_json::from_value(created)
                 .map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")))?;
             out.data = Some(payload_val);
             return Ok(out);
         }
-        let created = self.request(reqwest::Method::POST, "/items", Some(&Value::Object(fields)))?;
-        serde_json::from_value(created).map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")))
+        let created = self.request(
+            reqwest::Method::POST,
+            "/items",
+            Some(&Value::Object(fields)),
+        )?;
+        serde_json::from_value(created)
+            .map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")))
     }
 
-    pub fn update_item_password(&self, id: &str, new_password: &str) -> Result<VaultItem, CredentialsError> {
+    pub fn update_item_password(
+        &self,
+        id: &str,
+        new_password: &str,
+    ) -> Result<VaultItem, CredentialsError> {
         let path = format!("/items/{}/password", urlencoding::encode(id));
         if self.decryption_key.is_some() {
             let cur_val = self.request(reqwest::Method::GET, &path, None)?;
@@ -221,12 +298,21 @@ impl CredentialsClient {
             }
             let item_key = resolve_item_key(cur.encrypted_account_key.as_deref(), &vault)?;
             let (enc_data, iv) = seal_gcm(&serde_json::to_vec(&data).unwrap(), &item_key)?;
-            let updated = self.request(reqwest::Method::PUT, &path, Some(&json!({ "encryptedData": enc_data, "iv": iv })))?;
+            let updated = self.request(
+                reqwest::Method::PUT,
+                &path,
+                Some(&json!({ "encryptedData": enc_data, "iv": iv })),
+            )?;
             return serde_json::from_value(updated)
                 .map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")));
         }
-        let updated = self.request(reqwest::Method::PUT, &path, Some(&json!({ "password": new_password })))?;
-        serde_json::from_value(updated).map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")))
+        let updated = self.request(
+            reqwest::Method::PUT,
+            &path,
+            Some(&json!({ "password": new_password })),
+        )?;
+        serde_json::from_value(updated)
+            .map_err(|e| CredentialsError::Decryption(format!("decode error: {e}")))
     }
 
     pub fn delete_item(&self, id: &str) -> Result<Value, CredentialsError> {

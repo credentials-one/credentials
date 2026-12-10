@@ -1,9 +1,9 @@
 {
   "name": "credentials-one",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-knowledge CLI for Credentials.one vault secrets, DevOps pipelines, and CI/CD injection",
   "license": "Apache-2.0",
-  "author": "Credentials.one <support@credentials.one>",
+  "author": "Credentials.one <packages@credentials.one>",
   "homepage": "https://credentials.one",
   "bin": {
     "credentials-one": "./dist/credentials.cjs",
@@ -20,12 +20,15 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && esbuild src/bin.ts --bundle --platform=node --target=node18 --format=cjs --alias:@credentials-one/sdk=../sdks/javascript/src/index.ts --outfile=dist/credentials.cjs && esbuild src/cli.ts --bundle --platform=node --target=node18 --format=cjs --alias:@credentials-one/sdk=../sdks/javascript/src/index.ts --outfile=dist/cli.js",
+    "build": "tsc -p tsconfig.json && node scripts/build.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test tests/*.test.cjs"
   },
   "devDependencies": {
-    "@credentials-one/sdk": "^1.0.0"
+    "@credentials-one/sdk": "1.0.1",
+    "@types/node": "^22.9.0",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.7.2"
   },
   "repository": {
     "type": "git",

@@ -1,9 +1,9 @@
 {
   "name": "@credentials-one/sdk",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Official JavaScript/TypeScript SDK for Credentials.one zero-knowledge vault (/api/v1)",
   "license": "Apache-2.0",
-  "author": "Credentials.one <support@credentials.one>",
+  "author": "Credentials.one <packages@credentials.one>",
   "homepage": "https://credentials.one",
   "keywords": [
     "credentials-one",
@@ -38,6 +38,10 @@
     "build:esm": "tsc -p tsconfig.esm.json && node -e \"require('fs').writeFileSync('dist/esm/package.json', JSON.stringify({type:'module'},null,2))\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "typescript": "^5.7.2"
   },
   "repository": {
     "type": "git",

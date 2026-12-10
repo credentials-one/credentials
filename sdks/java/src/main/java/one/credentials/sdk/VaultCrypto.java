@@ -45,7 +45,29 @@ public final class VaultCrypto {
 
     private VaultCrypto() {}
 
-    public record UnwrappedVaultKeys(byte[] vaultKey, PrivateKey privateKey, PublicKey publicKey) {}
+    public static final class UnwrappedVaultKeys {
+        private final byte[] vaultKey;
+        private final PrivateKey privateKey;
+        private final PublicKey publicKey;
+
+        public UnwrappedVaultKeys(byte[] vaultKey, PrivateKey privateKey, PublicKey publicKey) {
+            this.vaultKey = vaultKey;
+            this.privateKey = privateKey;
+            this.publicKey = publicKey;
+        }
+
+        public byte[] vaultKey() {
+            return vaultKey;
+        }
+
+        public PrivateKey privateKey() {
+            return privateKey;
+        }
+
+        public PublicKey publicKey() {
+            return publicKey;
+        }
+    }
 
     public static byte[] hkdfSha256(byte[] ikm, byte[] salt, byte[] info, int length) {
         try {

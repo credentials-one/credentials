@@ -12,7 +12,7 @@
 
   <groupId>io.jenkins.plugins</groupId>
   <artifactId>credentials-one</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1</version>
   <packaging>hpi</packaging>
 
   <name>Credentials.one Zero-Knowledge Vault Plugin</name>
@@ -28,14 +28,37 @@
 
   <properties>
     <jenkins.version>2.462.3</jenkins.version>
-    <java.level>17</java.level>
+    <maven.compiler.release>11</maven.compiler.release>
   </properties>
+
+  <repositories>
+    <repository>
+      <id>repo.jenkins-ci.org</id>
+      <url>https://repo.jenkins-ci.org/public/</url>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>repo.jenkins-ci.org</id>
+      <url>https://repo.jenkins-ci.org/public/</url>
+    </pluginRepository>
+  </pluginRepositories>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.google.errorprone</groupId>
+        <artifactId>error_prone_annotations</artifactId>
+        <version>2.27.0</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
       <groupId>one.credentials</groupId>
       <artifactId>credentials-one</artifactId>
-      <version>1.0.0</version>
+      <version>1.0.1</version>
     </dependency>
     <dependency>
       <groupId>org.jenkins-ci.plugins</groupId>

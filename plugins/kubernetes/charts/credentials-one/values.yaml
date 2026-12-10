@@ -2,7 +2,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/credentials-one/credentials-one
-  tag: "1.0.0"
+  tag: ""
   pullPolicy: IfNotPresent
 
 credentials:

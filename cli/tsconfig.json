@@ -10,11 +10,7 @@
     "sourceMap": true,
     "strict": true,
     "esModuleInterop": true,
-    "skipLibCheck": true,
-    "baseUrl": ".",
-    "paths": {
-      "@credentials-one/sdk": ["../sdks/javascript/dist/cjs/index.d.ts"]
-    }
+    "skipLibCheck": true
   },
   "include": ["src/**/*.ts"]
 }

@@ -54,7 +54,7 @@ module CredentialsOne
 
     def resolve_item(id_or_title)
       if UUID_RE.match?(id_or_title)
-        row = request(:get, "/items/#{URI.encode_www_form_component(id_or_title)}/password")
+        row = request(:get, "/items/#{URI.encode_www_form_component(id_or_title)}")
         data = decrypt_row(row, row['keys'])
         return { 'id' => id_or_title, 'data' => data }
       end
@@ -152,7 +152,9 @@ module CredentialsOne
   end
 
   module RecipeHelper
-    def credentials_one_secret(item, field: 'password')
+    def credentials_one_secret(item, field: 'password', &block)
+      return super(item, &block) if block
+
       Client.from_env_or_node(respond_to?(:node) ? node : nil).secret(item, field: field)
     end
   end

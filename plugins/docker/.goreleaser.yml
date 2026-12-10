@@ -16,15 +16,15 @@ builds:
       - arm64
     binary: docker-credential-credentials-one
 archives:
-  - format: tar.gz
+  - formats: [tar.gz]
     format_overrides:
       - goos: windows
-        format: zip
+        formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
   algorithm: sha256
-brews:
+homebrew_casks:
   - name: docker-credential-credentials-one
     repository:
       owner: credentials-one
@@ -33,5 +33,4 @@ brews:
     homepage: "https://credentials.one"
     description: "Zero-knowledge Docker Credential Helper for Credentials.one"
     license: "Apache-2.0"
-    test: |
-      system "#{bin}/docker-credential-credentials-one", "version"
+    binaries: [docker-credential-credentials-one]

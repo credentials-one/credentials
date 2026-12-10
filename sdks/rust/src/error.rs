@@ -13,7 +13,10 @@ pub enum CredentialsError {
     #[error("decryption error: {0}")]
     Decryption(String),
     #[error("rate limit exceeded (retry_after={retry_after:?}): {message}")]
-    RateLimit { retry_after: Option<u64>, message: String },
+    RateLimit {
+        retry_after: Option<u64>,
+        message: String,
+    },
     #[error("http error ({status}): {message}")]
     Http { status: u16, message: String },
     #[error("network error: {0}")]

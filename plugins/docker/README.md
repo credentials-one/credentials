@@ -17,5 +17,5 @@ Official zero-knowledge Docker Credential Helper (`credsStore: "credentials-one"
 cd plugins/docker && go build -o docker-credential-credentials-one .
 
 # Container image (from repo root)
-docker build -f plugins/docker/Dockerfile -t ghcr.io/credentials-one/docker-credential-credentials-one:1.0.0 .
+docker build --build-arg VERSION=1.0.0 -f plugins/docker/Dockerfile -t ghcr.io/credentials-one/docker-credential-credentials-one:1.0.0 .
 ```

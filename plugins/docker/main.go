@@ -12,7 +12,7 @@ import (
 	credentials "github.com/credentials-one/credentials/sdks/go"
 )
 
-const version = "1.0.0"
+var version = "1.0.1"
 
 // Docker Credential Helper protocol structs
 type dockerCred struct {

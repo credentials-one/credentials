@@ -1,6 +1,6 @@
 {
   "name": "credentialsone-credentials_one",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "credentialsone",
   "summary": "Zero-knowledge Puppet module and Deferred function for fetching secrets from Credentials.one (/api/v1)",
   "license": "Apache-2.0",

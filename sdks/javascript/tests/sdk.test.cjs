@@ -233,3 +233,9 @@ test('local-mode end-to-end HTTP CRUD & pagination never sends sf_kek_ on the wi
     server.close();
   }
 });
+test('package exports the same SDK to Node import and require consumers', async () => {
+  const cjs = require('@credentials-one/sdk');
+  const esm = await import('@credentials-one/sdk');
+  assert.deepEqual(Object.keys(esm).sort(), Object.keys(cjs).sort());
+  assert.equal(typeof esm.CredentialsClient, 'function');
+});

@@ -4,21 +4,22 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.0)"
+        description: "Release version without leading v (e.g. 1.0.1)"
         required: true
-        default: "1.0.0"
+        default: "1.0.1"
   push:
     tags:
       - "integrations-v*"
-      - "sdks/go/v*"
+
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -27,12 +28,66 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.11"
-      - run: npm install --no-audit --no-fund
+      - name: Check the version against release manifests
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-${GITHUB_REF_NAME#integrations-v}}"
+          python scripts/check-integration-version.py "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci --no-audit --no-fund
       - run: pip install cryptography
       - run: node scripts/verify-integrations.js
+      - name: Build and check Python distributions
+        run: |
+          python -m pip install build twine
+          python -m build sdks/python --outdir "$RUNNER_TEMP/python-dist"
+          python -m twine check "$RUNNER_TEMP"/python-dist/*
+      - name: Compile Go tools and test the SDK
+        run: |
+          for dir in sdks/go plugins/docker plugins/kubernetes plugins/terraform; do
+            go -C "$dir" test -mod=readonly ./...
+          done
+      - name: Test Java and package the Jenkins plugin
+        run: |
+          mvn -B -ntp -f sdks/java/pom.xml clean install
+          mvn -B -ntp -f plugins/jenkins/pom.xml clean package
+      - name: Check Rust, NuGet, Ruby and Composer packages
+        run: |
+          (cd sdks/rust && cargo test && cargo package)
+          dotnet pack sdks/csharp -c Release -o "$RUNNER_TEMP/nuget"
+          (cd sdks/ruby && gem build credentials-one.gemspec && ruby -Ilib -rcredentials_one -e 'CredentialsOne::Client')
+          composer --working-dir=sdks/php validate --strict
+          composer --working-dir=sdks/php install --no-interaction
+          php -r "require 'sdks/php/vendor/autoload.php'; exit(class_exists('CredentialsOne\\Sdk\\Client') ? 0 : 1);"
+          find plugins/chef plugins/puppet -name '*.rb' -print0 | xargs -0 -n1 ruby -c
+      - name: Install and inspect the Ansible collection
+        run: |
+          python -m pip install ansible-core
+          ansible-galaxy collection build plugins/ansible --output-path "$RUNNER_TEMP"
+          ansible-galaxy collection install "$RUNNER_TEMP"/credentials_one-vault-*.tar.gz
+          ansible-doc -t lookup credentials_one.vault.secret
+          ansible-doc -t module credentials_one.vault.secret
+      - uses: azure/setup-helm@bf6a7d304bc2fdb57e0331155b7ebf2c504acf0a # v4
+        with:
+          version: v3.17.4
+      - name: Build images and render the packaged chart
+        run: |
+          docker build -f plugins/docker/Dockerfile -t helper-smoke .
+          docker run --rm helper-smoke version
+          docker build -f plugins/kubernetes/Dockerfile -t operator-smoke .
+          chart=plugins/kubernetes/charts/credentials-one
+          helm lint "$chart"
+          helm package "$chart" -d "$RUNNER_TEMP"
+          helm template smoke "$RUNNER_TEMP"/credentials-one-*.tgz --include-crds > /dev/null
 
   publish-ghcr-and-helm:
+    permissions:
+      contents: read
+      packages: write
     needs: verify
+    if: github.event_name == 'push' && github.repository == 'credentials-one/credentials'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -46,9 +101,10 @@ jobs:
         with:
           context: .
           file: plugins/docker/Dockerfile
+          build-args: VERSION=${{ needs.verify.outputs.version }}
           push: true
           tags: |
-            ghcr.io/credentials-one/docker-credential-credentials-one:1.0.0
+            ghcr.io/credentials-one/docker-credential-credentials-one:${{ needs.verify.outputs.version }}
             ghcr.io/credentials-one/docker-credential-credentials-one:latest
       - name: Build & Push Kubernetes Operator image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -57,11 +113,14 @@ jobs:
           file: plugins/kubernetes/Dockerfile
           push: true
           tags: |
-            ghcr.io/credentials-one/credentials-one:1.0.0
+            ghcr.io/credentials-one/credentials-one:${{ needs.verify.outputs.version }}
             ghcr.io/credentials-one/credentials-one:latest
       - name: Package & Push Helm Chart to GHCR OCI
         uses: azure/setup-helm@bf6a7d304bc2fdb57e0331155b7ebf2c504acf0a # v4
+        with:
+          version: v3.17.4
       - run: |
+          mkdir -p /tmp/charts
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm lint plugins/kubernetes/charts/credentials-one
           helm package plugins/kubernetes/charts/credentials-one -d /tmp/charts
@@ -69,6 +128,7 @@ jobs:
 
   publish-external-registries:
     needs: verify
+    if: github.event_name == 'push' && github.repository == 'credentials-one/credentials'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -84,7 +144,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then echo "NPM_TOKEN not set; skipping npm"; exit 0; fi
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           (cd sdks/javascript && npm run build && npm publish --access public)
           (cd cli && npm run build && npm publish --access public)
       - name: Publish PyPI package (when PYPI_API_TOKEN secret is set)
@@ -94,7 +154,8 @@ jobs:
         run: |
           if [ -z "$TWINE_PASSWORD" ]; then echo "PYPI_API_TOKEN not set; skipping PyPI"; exit 0; fi
           pip install build twine
-          (cd sdks/python && python -m build && twine upload dist/*)
+          python -m build sdks/python --outdir "$RUNNER_TEMP/python-dist"
+          python -m twine upload "$RUNNER_TEMP"/python-dist/*
       - name: Publish crates.io package (when CRATES_IO_TOKEN secret is set)
         env:
           CRATES_IO_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}

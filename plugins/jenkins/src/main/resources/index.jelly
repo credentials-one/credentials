@@ -1,0 +1,5 @@
+<?jelly escape-by-default='true'?>
+<div>
+  <p>Credentials.one supplies secrets to Jenkins through the credentialsOne Pipeline binding.</p>
+  <p>Configure the vault URL and access token under Manage Jenkins, then Configure System.</p>
+</div>

@@ -41,7 +41,7 @@ module PuppetX
 
       def resolve(item_ref)
         if UUID_RE.match?(item_ref)
-          row = request(:get, "/items/#{URI.encode_www_form_component(item_ref)}/password")
+          row = request(:get, "/items/#{URI.encode_www_form_component(item_ref)}")
           return { 'id' => item_ref, 'data' => decrypt_row(row, row['keys']) }
         end
 

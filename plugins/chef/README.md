@@ -14,8 +14,4 @@ credentials_one_secret 'Production Postgres' do
 end
 ```
 
-## Publish to Chef Supermarket
-
-```bash
-knife supermarket share credentials-one "Secrets Management" -o ..
-```
+For packaging, use the Chef Supermarket steps in the ecosystem [publishing guide](https://github.com/credentials-one/credentials/blob/main/PUBLISH_GUIDE.md).
