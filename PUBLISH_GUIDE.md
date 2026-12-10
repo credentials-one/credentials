@@ -147,3 +147,17 @@ Wait for the last command to return the requested version before preparing stand
    Verify a test node can converge the downloaded cookbook. [Chef Supermarket publishing](https://docs.chef.io/supermarket/supermarket_share_cookbook/)
 
 3. **Puppet Forge.** From the public ecosystem root run `(cd plugins/puppet && pdk build)`. Inspect the generated `plugins/puppet/pkg/credentialsone-credentials_one-$VERSION.tar.gz` and upload it while signed in as the Forge owner `credentialsone`. Install the exact version with `puppet module install credentialsone-credentials_one --version "$VERSION"` and resolve the `credentials_one::secret` function on a test agent. [Puppet Forge upload](https://forge.puppet.com/upload)
+
+## 10. Publish the MCP server for AI clients
+
+The MCP package is versioned with the coordinated release and depends on the published JavaScript SDK. From the public ecosystem checkout:
+
+```bash
+npm ci --no-audit --no-fund
+npm install --prefix integrations/mcp --workspaces=false --install-links=true --no-audit --no-fund
+npm run build --prefix integrations/mcp
+npm pack --dry-run --prefix integrations/mcp
+npm publish --prefix integrations/mcp --access public
+```
+
+Verify `npm view @credentials-one/mcp-server@$VERSION version` and `npx --yes @credentials-one/mcp-server@$VERSION`. The package README contains MCP client configuration for narrowly scoped AI agent access.

@@ -30,6 +30,7 @@ For full step-by-step publishing instructions across every registry, see [PUBLIS
 | Ansible | `credentials_one.vault` (Ansible forbids `-`) | `plugins/ansible/` | Ansible Galaxy |
 | Chef | `credentials-one` | `plugins/chef/` | Chef Supermarket |
 | Puppet | `credentialsone-credentials_one` (Forge forbids `-` in module name) | `plugins/puppet/` | Puppet Forge |
+| MCP server | `@credentials-one/mcp-server` | `integrations/mcp/` | npm / AI client MCP config |
 | Docker | `docker-credential-credentials-one` | `plugins/docker/` | GitHub Releases / GHCR |
 | Kubernetes | `credentials-one` (`credentialssecrets.credentials.one`) | `plugins/kubernetes/` | GHCR OCI / Artifact Hub |
 

@@ -1,0 +1,36 @@
+{
+  "name": "@credentials-one/mcp-server",
+  "version": "1.0.8",
+  "description": "MCP server for scoped, reason-audited Credentials.one vault access",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/credentials-one/credentials.git",
+    "directory": "integrations/mcp"
+  },
+  "homepage": "https://github.com/credentials-one/credentials/tree/main/integrations/mcp",
+  "files": ["dist", "README.md"],
+  "publishConfig": { "access": "public" },
+  "keywords": ["mcp", "credentials-one", "secrets", "ai-agent"],
+  "bin": {
+    "credentials-one-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "start": "node dist/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@credentials-one/sdk": "^1.0.8",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "typescript": "^5.7.2"
+  }
+}
