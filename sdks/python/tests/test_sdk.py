@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
+from cryptography.x509.oid import NameOID
 
 from credentials_one import (
     AuthenticationError,
@@ -211,14 +212,58 @@ class TestPythonSdk(unittest.TestCase):
 
     def test_dynamic_exchange_refresh_and_cert_ssh_signing(self):
         import hashlib
+        import tempfile
+        from datetime import datetime, timezone
+
         prev_no_proxy = os.environ.get("NO_PROXY")
         os.environ["NO_PROXY"] = "127.0.0.1,localhost"
-        fixtures_dir = Path(__file__).resolve().parents[3] / "backend" / "tests" / "fixtures" / "api-auth"
+        tmp_obj = tempfile.TemporaryDirectory()
+        fixtures_dir = Path(tmp_obj.name)
+
+        nvb = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        nva = datetime(2125, 1, 1, tzinfo=timezone.utc)
+        ca_key = ec.generate_private_key(ec.SECP256R1())
+        ca_cert = (
+            x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PyTest CA")]))
+            .issuer_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PyTest CA")]))
+            .public_key(ca_key.public_key())
+            .serial_number(101)
+            .not_valid_before(nvb)
+            .not_valid_after(nva)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False)
+            .sign(private_key=ca_key, algorithm=hashes.SHA256())
+        )
+        ca_ski = ca_cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+        leaf_key = ec.generate_private_key(ec.SECP256R1())
+        leaf_cert = (
+            x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PyTest Leaf")]))
+            .issuer_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PyTest CA")]))
+            .public_key(leaf_key.public_key())
+            .serial_number(202)
+            .not_valid_before(nvb)
+            .not_valid_after(nva)
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(leaf_key.public_key()), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(ca_ski), critical=False)
+            .sign(private_key=ca_key, algorithm=hashes.SHA256())
+        )
+        (fixtures_dir / "leaf.key.pem").write_bytes(
+            leaf_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        )
+        (fixtures_dir / "leaf.cert.pem").write_bytes(leaf_cert.public_bytes(serialization.Encoding.PEM))
+
+        ed_key = ed25519.Ed25519PrivateKey.generate()
+        (fixtures_dir / "ssh-ed25519.key.openssh").write_bytes(
+            ed_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.OpenSSH, serialization.NoEncryption())
+        )
+
         leaf_key_file = str(fixtures_dir / "leaf.key.pem")
         leaf_cert_file = str(fixtures_dir / "leaf.cert.pem")
         ssh_key_file = str(fixtures_dir / "ssh-ed25519.key.openssh")
-        ca_cert = x509.load_pem_x509_certificate((fixtures_dir / "ca.cert.pem").read_bytes())
-        ssh_pub = serialization.load_ssh_public_key((fixtures_dir / "ssh-ed25519.pub").read_bytes())
+        ssh_pub = ed_key.public_key()
 
         raw_token = "sf_pat_" + base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode("ascii")
         req_secret = "PySharedRequestSecret123456"
@@ -305,6 +350,7 @@ class TestPythonSdk(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+            tmp_obj.cleanup()
             if prev_no_proxy is None:
                 os.environ.pop("NO_PROXY", None)
             else:

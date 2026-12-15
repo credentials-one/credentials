@@ -243,7 +243,7 @@ test('package exports the same SDK to Node import and require consumers', async 
 test('sends X-Credentials-Tool, request secret, dynamic exchange + 401 refresh, and cert/SSH signatures', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const fixturesDir = path.resolve(__dirname, '../../../backend/tests/fixtures/api-auth');
+  const fixturesDir = path.resolve(__dirname, 'fixtures/api-auth');
   const leafKeyFile = path.join(fixturesDir, 'leaf.key.pem');
   const leafCertFile = path.join(fixturesDir, 'leaf.cert.pem');
   const caCertPem = fs.readFileSync(path.join(fixturesDir, 'ca.cert.pem'), 'utf8');
