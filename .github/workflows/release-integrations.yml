@@ -7,6 +7,11 @@ on:
         description: "Release version without leading v (e.g. 1.0.9)"
         required: true
         default: "1.0.9"
+      publish_ansible:
+        description: "Publish the Ansible Galaxy collection (requires GALAXY_API_TOKEN secret)"
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - "integrations-v*"
@@ -182,6 +187,35 @@ jobs:
         run: |
           if [ -z "$GEM_HOST_API_KEY" ]; then echo "RUBYGEMS_API_KEY not set; skipping RubyGems"; exit 0; fi
           (cd sdks/ruby && gem build credentials-one.gemspec && gem push credentials-one-*.gem)
+
+  publish-ansible:
+    needs: verify
+    if: >-
+      github.repository == 'credentials-one/credentials' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_ansible == true))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Publish Ansible Galaxy collection (when GALAXY_API_TOKEN secret is set)
+        env:
+          GALAXY_API_TOKEN: ${{ secrets.GALAXY_API_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          if [ -z "$GALAXY_API_TOKEN" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::GALAXY_API_TOKEN secret is not set in repository Actions secrets."
+              exit 1
+            fi
+            echo "GALAXY_API_TOKEN not set; skipping Ansible Galaxy"
+            exit 0
+          fi
+          python -m pip install cryptography ansible-core
+          python -m unittest discover -s plugins/ansible/tests -v
+          ansible-galaxy collection build plugins/ansible --output-path "$RUNNER_TEMP/ansible-dist"
+          ansible-galaxy collection publish "$RUNNER_TEMP/ansible-dist/credentials_one-vault-${VERSION}.tar.gz" --token "$GALAXY_API_TOKEN"
 
   publish-cli-binaries:
     permissions:
