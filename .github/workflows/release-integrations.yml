@@ -197,7 +197,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: npm ci --no-audit --no-fund
       - name: Build standalone CLI binaries (Windows, Linux, macOS)
-        run: (cd cli && npm run build:standalone)
+        run: npm run build -w @credentials-one/sdk && npm run build -w credentials-one && (cd cli && npm run build:standalone)
       - name: Upload standalone CLI binaries to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
