@@ -53,6 +53,10 @@ jobs:
           for dir in sdks/go plugins/docker plugins/kubernetes plugins/terraform; do
             go -C "$dir" test -mod=readonly ./...
           done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Test Java and package the Jenkins plugin
         run: |
           mvn -B -ntp -f sdks/java/pom.xml clean install
