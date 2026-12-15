@@ -18,8 +18,10 @@ spec:
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
+            {{- if .Values.credentials.url }}
             - name: CREDENTIALS_URL
               value: {{ .Values.credentials.url | quote }}
+            {{- end }}
             - name: CREDENTIALS_TOKEN
               valueFrom:
                 secretKeyRef:

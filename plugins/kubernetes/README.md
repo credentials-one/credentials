@@ -6,6 +6,7 @@ Official zero-knowledge Kubernetes Operator (`CredentialsSecret` CRD, `credentia
 
 ```bash
 kubectl apply -f config/crd/credentials.one_credentialssecrets.yaml
-helm install credentials-one ./charts/credentials-one \
-  --set credentials.url="https://credentials.one"
+helm install credentials-one ./charts/credentials-one
 ```
+
+No base URL is needed — the operator connects to `https://credentials.one` by default.

@@ -1,6 +1,6 @@
 {
   "name": "credentials-one",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Zero-knowledge CLI for Credentials.one vault secrets, DevOps pipelines, and CI/CD injection",
   "license": "Apache-2.0",
   "author": "Credentials.one <packages@credentials.one>",
@@ -21,13 +21,16 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build.js",
+    "build:standalone": "node scripts/build-standalone.js",
+    "build:standalone:current": "node scripts/build-standalone.js --current",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test tests/*.test.cjs"
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "test:standalone": "npm run build:standalone:current && node -e \"process.env.REQUIRE_STANDALONE_BINARY='1'; require('node:child_process').execFileSync(process.execPath, ['--test', 'tests/standalone.test.cjs'], { stdio: 'inherit' })\""
   },
   "devDependencies": {
-    "@credentials-one/sdk": "1.0.8",
+    "@credentials-one/sdk": "1.0.9",
     "@types/node": "^22.9.0",
-    "esbuild": "^0.21.5",
+    "esbuild": "^0.28.2",
     "typescript": "^5.7.2"
   },
   "repository": {

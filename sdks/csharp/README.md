@@ -13,4 +13,4 @@ using var client = CredentialsClient.ForCredentialsOne("sf_pat_...");
 // For Local mode, pass the key: ForCredentialsOne("sf_pat_...", "sf_kek_...")
 ```
 
-Use the regular constructor with an explicit URL only for a self-hosted instance.
+No base URL is needed — `ForCredentialsOne(...)` and `FromEnv()` connect to `https://credentials.one` by default.

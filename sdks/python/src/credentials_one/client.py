@@ -52,6 +52,15 @@ class CredentialsClient:
         timeout: float = 30.0,
         max_retries: int = 1,
     ) -> None:
+        """Create an API client.
+
+        Args:
+            base_url: Optional Credentials site URL (defaults to `https://credentials.one`).
+            token: `sf_pat_...` API token. Never pass the decryption key here.
+            decryption_key: Optional `sf_kek_...` key for client-side decryption.
+            timeout: Per-request timeout in seconds.
+            max_retries: Retry count for rate limits and server errors.
+        """
         clean_token = (token or "").strip()
         if not clean_token:
             raise AuthenticationError("API token (sf_pat_...) is required.")
@@ -76,6 +85,14 @@ class CredentialsClient:
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> CredentialsClient:
+        """Create a client from CREDENTIALS_TOKEN and CREDENTIALS_KEY (defaults to https://credentials.one).
+
+        Args:
+            env: Optional mapping to read instead of the process environment.
+
+        Returns:
+            A configured client.
+        """
         source = env if env is not None else os.environ
         base_url = source.get("CREDENTIALS_URL") or source.get("CREDENTIALS_BASE_URL") or "https://credentials.one"
         token = source.get("CREDENTIALS_TOKEN") or ""
@@ -84,9 +101,11 @@ class CredentialsClient:
 
     @property
     def is_local_mode(self) -> bool:
+        """Whether this client decrypts local-mode ciphertext using a key."""
         return self._decryption_key is not None
 
     def clear_cache(self) -> None:
+        """Discard unwrapped vault keys held in memory by this client."""
         self._cached_vault = None
 
     def _ensure_vault_keys(self, keys_bundle: dict[str, Any] | None) -> UnwrappedVaultKeys:
@@ -180,6 +199,16 @@ class CredentialsClient:
         return item
 
     def list_items(self, limit: int | None = None, cursor: str | None = None, decrypt: bool = True) -> dict[str, Any]:
+        """Fetch one page of vault items.
+
+        Args:
+            limit: Maximum items in this page; `None` uses the API default.
+            cursor: Cursor returned as `nextCursor` by the previous page.
+            decrypt: Decrypt local-mode items when a decryption key is available.
+
+        Returns:
+            A dictionary with `items`, optional `nextCursor`, and optional key bundle.
+        """
         params: dict[str, str] = {}
         if limit is not None:
             params["limit"] = str(limit)
@@ -200,6 +229,15 @@ class CredentialsClient:
         return out
 
     def list_all_items(self, page_size: int = 200, decrypt: bool = True) -> list[dict[str, Any]]:
+        """Fetch every page of items and combine them into one list.
+
+        Args:
+            page_size: Requested page size, clamped to the API's 1–500 range.
+            decrypt: Decrypt local-mode items when a decryption key is available.
+
+        Returns:
+            All accessible vault items.
+        """
         clamped = min(500, max(1, int(page_size)))
         items: list[dict[str, Any]] = []
         cursor: str | None = None
@@ -212,10 +250,27 @@ class CredentialsClient:
         return items
 
     def get_item(self, item_id: str, decrypt: bool = True) -> dict[str, Any]:
+        """Fetch one item by its UUID.
+
+        Args:
+            item_id: UUID of the item to fetch.
+            decrypt: Decrypt local-mode data when a decryption key is available.
+
+        Returns:
+            Item metadata and its available data.
+        """
         res = self._request("GET", f"/items/{urllib.parse.quote(item_id, safe='')}")
         return self._normalize_item(res, res.get("keys"), decrypt)
 
     def get_item_password(self, item_id: str) -> dict[str, Any]:
+        """Read an item's password using the `read:password` scope.
+
+        Args:
+            item_id: UUID of the item whose password is requested.
+
+        Returns:
+            Password and, in local mode, the decrypted item data and item object.
+        """
         res = self._request("GET", f"/items/{urllib.parse.quote(item_id, safe='')}/password")
         if "encryptedData" in res and res.get("iv"):
             vault = self._ensure_vault_keys(res.get("keys"))
@@ -231,6 +286,17 @@ class CredentialsClient:
         return {"password": pw if isinstance(pw, str) else None}
 
     def find_items(self, query: str) -> list[dict[str, Any]]:
+        """Find items whose title, URL, or username contains query text.
+
+        Matching ignores letter case. This currently fetches and decrypts all
+        pages before filtering locally; an empty query returns every item.
+
+        Args:
+            query: Plain-text substring to search for.
+
+        Returns:
+            Matching items.
+        """
         needle = (query or "").strip().lower()
         items = self.list_all_items()
         if not needle:
@@ -246,6 +312,21 @@ class CredentialsClient:
         return matched
 
     def resolve_item(self, id_or_title: str) -> dict[str, Any]:
+        """Resolve an item by UUID or title.
+
+        UUIDs are fetched directly. A title lookup fetches and decrypts all
+        pages, preferring an exact match before a case-insensitive match.
+
+        Args:
+            id_or_title: Item UUID or title.
+
+        Returns:
+            The single matching item.
+
+        Raises:
+            ValidationError: When multiple items match the title.
+            NotFoundError: When no item matches.
+        """
         if UUID_RE.match(id_or_title):
             return self.get_item(id_or_title, decrypt=True)
         items = self.list_all_items()
@@ -275,6 +356,23 @@ class CredentialsClient:
         is_favorite: bool | None = None,
         folder_id: str | None = None,
     ) -> dict[str, Any]:
+        """Create an item in the vault.
+
+        Args:
+            title: Required item title.
+            item_type: Item category, such as `login`, `note`, or `totp`.
+            username: Optional username or account name.
+            password: Optional password; requires a token with write access.
+            url: Optional website or service URL.
+            notes: Optional notes.
+            totp: Optional TOTP secret or `otpauth://` URI.
+            tags: Optional list of tags.
+            is_favorite: Optional favorite state.
+            folder_id: Optional destination folder UUID.
+
+        Returns:
+            The created item.
+        """
         if not title or not title.strip():
             raise ValidationError("title is required.")
         payload: dict[str, Any] = {"type": item_type, "title": title}
@@ -319,6 +417,15 @@ class CredentialsClient:
         return self._normalize_item(created, None, False)
 
     def update_item_password(self, item_id: str, new_password: str) -> dict[str, Any]:
+        """Replace an item's password while preserving its other fields.
+
+        Args:
+            item_id: UUID of the item to update.
+            new_password: New password value.
+
+        Returns:
+            Updated item metadata and data when available.
+        """
         if not isinstance(new_password, str):
             raise ValidationError("new_password must be a string.")
         if self._decryption_key:
@@ -345,6 +452,16 @@ class CredentialsClient:
         return self._normalize_item(updated, None, False)
 
     def update_item(self, item_id: str, **patch: Any) -> dict[str, Any]:
+        """Update item fields or metadata.
+
+        Args:
+            item_id: UUID of the item to update.
+            **patch: Fields to change. Use `is_favorite` and `folder_id` for
+                metadata; other keys are treated as encrypted item data.
+
+        Returns:
+            Updated item metadata and data when available.
+        """
         normalized: dict[str, Any] = {}
         for k, v in patch.items():
             if v is None:
@@ -392,6 +509,14 @@ class CredentialsClient:
         return self._normalize_item(updated, None, False)
 
     def delete_item(self, item_id: str) -> dict[str, Any]:
+        """Move an item to the vault trash.
+
+        Args:
+            item_id: UUID of the item to delete.
+
+        Returns:
+            API deletion result.
+        """
         return self._request("DELETE", f"/items/{urllib.parse.quote(item_id, safe='')}")
 
     def generate(
@@ -402,6 +527,17 @@ class CredentialsClient:
         options: dict[str, Any] | None = None,
         count: int | None = None,
     ) -> dict[str, Any]:
+        """Generate passwords or passphrases using the API.
+
+        Args:
+            gen_type: `password` or `passphrase`.
+            preset: Optional password preset, such as `strong`.
+            options: Optional generator settings for the selected type.
+            count: Number of values to generate, within the API limit.
+
+        Returns:
+            Generated values and their metrics.
+        """
         body: dict[str, Any] = {"type": gen_type}
         if preset is not None and gen_type == "password":
             body["preset"] = preset

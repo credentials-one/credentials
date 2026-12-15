@@ -8,7 +8,7 @@ Official zero-knowledge Java 17+ SDK for [Credentials.one](https://credentials.o
 <dependency>
   <groupId>one.credentials</groupId>
   <artifactId>credentials-one</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.9</version>
 </dependency>
 ```
 

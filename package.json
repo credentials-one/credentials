@@ -7,7 +7,7 @@
     "verify": "node scripts/verify-integrations.js"
   },
   "allowScripts": {
-    "esbuild@0.21.5": true
+    "esbuild@0.28.2": true
   },
   "workspaces": [
     "sdks/javascript",

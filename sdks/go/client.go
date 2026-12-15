@@ -18,7 +18,7 @@ import (
 
 var uuidRegex = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// Config configures a Credentials Client.
+// Config configures a Credentials Client. BaseURL is optional and defaults to https://credentials.one.
 type Config struct {
 	BaseURL       string
 	Token         string
@@ -104,8 +104,8 @@ func NewClient(cfg Config) (*Client, error) {
 	}, nil
 }
 
-// NewClientFromEnv constructs a client from CREDENTIALS_URL / CREDENTIALS_BASE_URL,
-// CREDENTIALS_TOKEN, and CREDENTIALS_KEY.
+// NewClientFromEnv constructs a client from CREDENTIALS_TOKEN and CREDENTIALS_KEY
+// (defaults to https://credentials.one; optional CREDENTIALS_URL override).
 func NewClientFromEnv() (*Client, error) {
 	baseURL := os.Getenv("CREDENTIALS_URL")
 	if baseURL == "" {

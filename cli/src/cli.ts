@@ -56,7 +56,7 @@ Commands:
   run -- <cmd...>               Inject vault secrets into child process env without disk files
 
 Global Options:
-  --url <url>                   Vault URL (default: $CREDENTIALS_URL or $CREDENTIALS_BASE_URL)
+  --url <url>                   Vault URL (default: https://credentials.one; override with CREDENTIALS_URL)
   --token <sf_pat_...>          Personal access token (default: $CREDENTIALS_TOKEN)
   --key <sf_kek_...>            Local decryption key (default: $CREDENTIALS_KEY; never sent)
   --json                        Emit JSON output

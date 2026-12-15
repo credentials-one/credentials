@@ -18,5 +18,7 @@ file { '/etc/app/db_password':
 
 ```bash
 pdk build
-# Output: pkg/credentialsone-credentials_one-1.0.0.tar.gz
+# Output: pkg/credentialsone-credentials_one-1.0.9.tar.gz
 ```
+
+No base URL is needed — the module connects to `https://credentials.one` by default.

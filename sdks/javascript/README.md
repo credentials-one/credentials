@@ -16,7 +16,6 @@ Zero external runtime dependencies (uses Node.js built-in `node:crypto` and `fet
 import { CredentialsClient } from '@credentials-one/sdk';
 
 const client = new CredentialsClient({
-  // baseUrl is optional; defaults to https://credentials.one.
   token: process.env.CREDENTIALS_TOKEN!,       // sf_pat_...
   decryptionKey: process.env.CREDENTIALS_KEY!, // sf_kek_... (never sent to server)
 });
@@ -29,7 +28,7 @@ for (const item of items) {
 const { password } = await client.getItemPassword(items[0].id);
 ```
 
-For a self-hosted instance, set `baseUrl`. Or use `fromEnv()` with `CREDENTIALS_URL` / `CREDENTIALS_BASE_URL`, `CREDENTIALS_TOKEN`, and `CREDENTIALS_KEY`:
+No base URL is needed — the SDK connects to `https://credentials.one` by default. Or use `fromEnv()` with `CREDENTIALS_TOKEN` and `CREDENTIALS_KEY`:
 
 ```ts
 const client = CredentialsClient.fromEnv();

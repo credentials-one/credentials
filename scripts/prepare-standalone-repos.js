@@ -21,6 +21,11 @@ const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'cli', 'sdk
 }).split('\0'));
 for (const rel of [
   'cli/scripts/build.js',
+  'cli/scripts/build-standalone.js',
+  'cli/install/install.ps1',
+  'cli/install/install.cmd',
+  'cli/install/install.sh',
+  'cli/tests/standalone.test.cjs',
   'plugins/docker/.goreleaser.yml',
   'plugins/jenkins/src/main/resources/index.jelly',
   'plugins/terraform/go.sum',
@@ -89,7 +94,7 @@ fs.writeFileSync(
 );
 fs.writeFileSync(
   path.join(ecoDest, '.gitignore'),
-  'node_modules/\ndist/\n.venv/\n__pycache__/\n*.tgz\n.tmp-npm-cache/\n.release-repos/\ntarget/\nbin/\nobj/\n',
+  'node_modules/\ndist/\ncli/release/\n.venv/\n__pycache__/\n*.tgz\n.tmp-npm-cache/\n.release-repos/\ntarget/\nbin/\nobj/\n',
   'utf8'
 );
 fs.writeFileSync(

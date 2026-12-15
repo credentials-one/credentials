@@ -42,7 +42,7 @@ func (p *CredentialsProvider) Schema(_ context.Context, _ provider.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"base_url": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Credentials instance URL (or set `CREDENTIALS_URL`).",
+				MarkdownDescription: "Optional base URL override. Defaults to `https://credentials.one` (or set `CREDENTIALS_URL`).",
 			},
 			"token": schema.StringAttribute{
 				Optional:            true,

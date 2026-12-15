@@ -6,5 +6,6 @@ image:
   pullPolicy: IfNotPresent
 
 credentials:
-  url: "https://credentials.one"
+  # Optional; defaults to https://credentials.one
+  url: ""
   existingSecret: "credentials-one-auth"

@@ -8,6 +8,7 @@ export interface ItemPayload {
   url?: string;
   notes?: string;
   totp?: string;
+  totpRemainingSeconds?: number;
   tags?: string[];
   [key: string]: unknown;
 }
@@ -147,7 +148,7 @@ export interface DeleteResponse {
 }
 
 export interface CredentialsClientConfig {
-  /** Base URL of the Credentials instance or `/api/v1` endpoint (e.g. https://vault.example.com). */
+  /** Optional base URL override (defaults to https://credentials.one). */
   baseUrl?: string;
   /** Personal access token (`sf_pat_...`). */
   token: string;

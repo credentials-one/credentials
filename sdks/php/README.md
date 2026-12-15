@@ -13,4 +13,4 @@ $client = Client::forCredentialsOne('sf_pat_...');
 // For Local mode: Client::forCredentialsOne('sf_pat_...', 'sf_kek_...')
 ```
 
-Pass a custom base URL to the constructor only for a self-hosted instance.
+No base URL is needed — `forCredentialsOne(...)` and `fromEnv()` connect to `https://credentials.one` by default.

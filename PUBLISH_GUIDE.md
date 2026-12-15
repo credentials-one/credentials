@@ -1,13 +1,13 @@
 # Publish the Credentials.one integrations
 
-This runbook covers the CLI, eight SDKs and seven DevOps integrations. Use Bash on Linux or macOS for the commands below. Start each numbered section at the root of the checkout named in that section. These steps describe the coordinated `1.0.8` release. Choose the intended version once and keep it exported in the shell.
+This runbook covers the CLI, eight SDKs and seven DevOps integrations. Use Bash on Linux or macOS for the commands below. Start each numbered section at the root of the checkout named in that section. These steps describe the coordinated `1.0.9` release. Choose the intended version once and keep it exported in the shell.
 
 ## 1. Check the release candidate locally
 
 Use Node 24 with npm, Git and Python 3.11 or later. From the product repository:
 
 ```bash
-export VERSION=1.0.8
+export VERSION=1.0.9
 export ARTIFACTS="$(mktemp -d)"
 python3 -m venv "$ARTIFACTS/venv"
 source "$ARTIFACTS/venv/bin/activate"
@@ -147,17 +147,3 @@ Wait for the last command to return the requested version before preparing stand
    Verify a test node can converge the downloaded cookbook. [Chef Supermarket publishing](https://docs.chef.io/supermarket/supermarket_share_cookbook/)
 
 3. **Puppet Forge.** From the public ecosystem root run `(cd plugins/puppet && pdk build)`. Inspect the generated `plugins/puppet/pkg/credentialsone-credentials_one-$VERSION.tar.gz` and upload it while signed in as the Forge owner `credentialsone`. Install the exact version with `puppet module install credentialsone-credentials_one --version "$VERSION"` and resolve the `credentials_one::secret` function on a test agent. [Puppet Forge upload](https://forge.puppet.com/upload)
-
-## 10. Publish the MCP server for AI clients
-
-The MCP package is versioned with the coordinated release and depends on the published JavaScript SDK. From the public ecosystem checkout:
-
-```bash
-npm ci --no-audit --no-fund
-npm install --prefix integrations/mcp --workspaces=false --install-links=true --no-audit --no-fund
-npm run build --prefix integrations/mcp
-npm pack --dry-run --prefix integrations/mcp
-npm publish --prefix integrations/mcp --access public
-```
-
-Verify `npm view @credentials-one/mcp-server@$VERSION version` and `npx --yes @credentials-one/mcp-server@$VERSION`. The package README contains MCP client configuration for narrowly scoped AI agent access.

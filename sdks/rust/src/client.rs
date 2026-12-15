@@ -43,6 +43,13 @@ pub struct CredentialsClient {
 }
 
 impl CredentialsClient {
+    pub fn for_credentials_one(
+        token: &str,
+        decryption_key: Option<&str>,
+    ) -> Result<Self, CredentialsError> {
+        Self::new("https://credentials.one", token, decryption_key)
+    }
+
     pub fn new(
         base_url: &str,
         token: &str,

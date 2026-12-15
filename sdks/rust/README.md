@@ -4,7 +4,7 @@ Official zero-knowledge Rust SDK for [Credentials.one](https://credentials.one) 
 
 ```toml
 [dependencies]
-credentials-one = "1.0.8"
+credentials-one = "1.0.9"
 ```
 
-Use `CredentialsClient::for_credentials_one(token, decryption_key)` to connect to `https://credentials.one` without passing a URL. Use `CredentialsClient::new(base_url, token, decryption_key)` only for a self-hosted instance.
+Use `CredentialsClient::for_credentials_one(token, decryption_key)` or `CredentialsClient::from_env()` — no base URL is needed (`https://credentials.one` is the default).

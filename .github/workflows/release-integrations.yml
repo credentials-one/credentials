@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.8)"
+        description: "Release version without leading v (e.g. 1.0.9)"
         required: true
-        default: "1.0.8"
+        default: "1.0.9"
   push:
     tags:
       - "integrations-v*"
@@ -39,31 +39,27 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: pip install cryptography
       - run: node scripts/verify-integrations.js
+      - uses: oven-sh/setup-bun@v2
+      - name: Build and test standalone Node-free CLI binaries
+        run: |
+          (cd cli && npm run test:standalone && npm run build:standalone)
       - name: Build and check Python distributions
         run: |
           python -m pip install build twine
           python -m build sdks/python --outdir "$RUNNER_TEMP/python-dist"
           python -m twine check "$RUNNER_TEMP"/python-dist/*
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Compile Go tools and test the SDK
         run: |
           for dir in sdks/go plugins/docker plugins/kubernetes plugins/terraform; do
-            if [ "$dir" = "plugins/terraform" ]; then
-              (cd "$dir" && go mod tidy)
-            fi
             go -C "$dir" test -mod=readonly ./...
           done
       - name: Test Java and package the Jenkins plugin
         run: |
-          echo "Java selected:"
           mvn -B -ntp -f sdks/java/pom.xml clean install
           mvn -B -ntp -f plugins/jenkins/pom.xml clean package
       - name: Check Rust, NuGet, Ruby and Composer packages
         run: |
-          (cd sdks/rust && cargo test && cargo package --allow-dirty)
+          (cd sdks/rust && cargo test && cargo package)
           dotnet pack sdks/csharp -c Release -o "$RUNNER_TEMP/nuget"
           (cd sdks/ruby && gem build credentials-one.gemspec && ruby -Ilib -rcredentials_one -e 'CredentialsOne::Client')
           composer --working-dir=sdks/php validate --strict
@@ -182,3 +178,42 @@ jobs:
         run: |
           if [ -z "$GEM_HOST_API_KEY" ]; then echo "RUBYGEMS_API_KEY not set; skipping RubyGems"; exit 0; fi
           (cd sdks/ruby && gem build credentials-one.gemspec && gem push credentials-one-*.gem)
+
+  publish-cli-binaries:
+    permissions:
+      contents: write
+    needs: verify
+    if: github.event_name == 'push' && github.repository == 'credentials-one/credentials'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+      - run: npm ci --no-audit --no-fund
+      - name: Build standalone CLI binaries (Windows, Linux, macOS)
+        run: (cd cli && npm run build:standalone)
+      - name: Upload standalone CLI binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber \
+              cli/release/credentials-* \
+              cli/release/SHA256SUMS.txt \
+              cli/install/install.ps1 \
+              cli/install/install.cmd \
+              cli/install/install.sh
+          else
+            gh release create "$TAG" \
+              --title "Credentials.one Integrations v${VERSION}" \
+              --notes "Standalone zero-knowledge CLI binaries (Windows CMD/PowerShell, Linux, macOS — no Node.js required) and checksums." \
+              cli/release/credentials-* \
+              cli/release/SHA256SUMS.txt \
+              cli/install/install.ps1 \
+              cli/install/install.cmd \
+              cli/install/install.sh
+          fi

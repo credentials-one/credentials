@@ -4,6 +4,8 @@ Official zero-knowledge Jenkins plugin (`credentials-one.hpi`) for [Credentials.
 
 The plugin and its bundled SDK require a controller running Java 11 or later.
 
+No base URL is needed — the plugin connects to `https://credentials.one` by default.
+
 ## Jenkinsfile Usage
 
 ```groovy

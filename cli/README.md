@@ -4,24 +4,73 @@ Official zero-knowledge CLI for [Credentials.one](https://credentials.one) (`/ap
 
 ## Installation
 
+### Standalone Native Binary (No Node.js Required)
+
+Works directly in **Windows CMD**, **Windows PowerShell**, **Linux Bash/sh**, **macOS Bash/zsh**, **WSL**, and **Git Bash** with zero runtime dependencies.
+
+**Windows PowerShell:**
+```powershell
+irm https://raw.githubusercontent.com/credentials-one/credentials/main/cli/install/install.ps1 | iex
+```
+
+**Windows CMD:**
+```cmd
+curl -fsSL https://raw.githubusercontent.com/credentials-one/credentials/main/cli/install/install.cmd -o "%TEMP%\credentials-install.cmd" && "%TEMP%\credentials-install.cmd"
+```
+
+**Linux / macOS / WSL / Git Bash:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/credentials-one/credentials/main/cli/install/install.sh | sh
+```
+
+You can also download prebuilt binaries (`credentials-windows-x64.exe`, `credentials-linux-x64`, `credentials-linux-arm64`, `credentials-darwin-x64`, `credentials-darwin-arm64`) and `SHA256SUMS.txt` directly from GitHub Releases.
+
+### npm (Node.js 18+)
+
 ```bash
 npm install -g credentials-one
 # or run without global install:
 npx credentials-one --help
 ```
 
-## Configuration
+### Building Standalone Binaries Locally
+
+Requires [Bun](https://bun.sh):
 
 ```bash
-# Optional: defaults to https://credentials.one. Set only for self-hosted instances.
-# export CREDENTIALS_URL="https://vault.example.com"
+# Build all targets (Windows x64, Linux x64/arm64, macOS x64/arm64) into cli/release/
+npm run build:standalone
+
+# Build only for the current OS/arch and run Node-free tests
+npm run test:standalone
+```
+
+## Configuration
+
+**Linux / macOS / Bash:**
+```bash
 export CREDENTIALS_TOKEN="sf_pat_..."
 export CREDENTIALS_KEY="sf_kek_..." # Local tokens only (never sent to server)
 ```
 
+No base URL is needed — the CLI connects to `https://credentials.one` by default.
+
+**Windows PowerShell:**
+```powershell
+$env:CREDENTIALS_TOKEN = "sf_pat_..."
+$env:CREDENTIALS_KEY   = "sf_kek_..." # Local tokens only (never sent to server)
+```
+
+**Windows CMD:**
+```cmd
+set CREDENTIALS_TOKEN=sf_pat_...
+set CREDENTIALS_KEY=sf_kek_...
+```
+
 ## Supported Platforms & Shells
 
-Works cross-platform on **Linux**, **macOS**, **WSL**, **Git Bash**, **Windows PowerShell**, and **Windows CMD** (Node.js 18+; `dist/credentials.cjs` uses LF line endings and a standard `#!/usr/bin/env node` shebang).
+- **Standalone native binaries (no Node.js required)**: Windows (`x64` — CMD & PowerShell), Linux (`x64`, `arm64` — Bash/sh), macOS (`x64`, `arm64` — Bash/zsh).
+- **npm package (Node.js 18+)**: Cross-platform (`dist/credentials.cjs` uses LF line endings and a standard `#!/usr/bin/env node` shebang).
 
 ## Commands
 

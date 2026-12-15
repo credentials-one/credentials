@@ -2,6 +2,8 @@
 
 Official zero-knowledge Chef cookbook for [Credentials.one](https://credentials.one) (`/api/v1`), ready for Chef Supermarket.
 
+No base URL is needed — the cookbook connects to `https://credentials.one` by default.
+
 ## Usage in Recipes
 
 ```ruby

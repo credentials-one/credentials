@@ -30,7 +30,7 @@ options:
     default: present
     type: str
   base_url:
-    description: Vault URL (falls back to CREDENTIALS_URL).
+    description: Optional vault URL override (defaults to https://credentials.one; also reads CREDENTIALS_URL).
     type: str
   token:
     description: Personal access token sf_pat_... (marked no_log).

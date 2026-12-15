@@ -10,11 +10,10 @@ Use the provider to read an existing login, keep a service account in your perso
 
 ## Connect to your vault
 
-In the Credentials.one web app, open **Settings → Developer → API tokens** and create a **Local** token. Copy the token and its decryption key when they appear. Set the following environment variables on the machine or CI runner that runs Terraform.
+In the Credentials.one web app, open **Settings → Developer → API tokens** and create a **Local** token. Copy the token and its decryption key when they appear. Set the following environment variables on the machine or CI runner that runs Terraform. No base URL is needed — the provider connects to `https://credentials.one` by default.
 
 | Provider argument | Environment variable | Value |
 | --- | --- | --- |
-| `base_url` | `CREDENTIALS_URL` (or `CREDENTIALS_BASE_URL`) | Optional. Defaults to `https://credentials.one`; set for a self-hosted instance. |
 | `token` | `CREDENTIALS_TOKEN` | Required. Supply the `sf_pat_…` token from your secret store. |
 | `decryption_key` | `CREDENTIALS_KEY` | Supply the matching `sf_kek_…` key for Local-mode item operations. The provider uses it on the runner. |
 
@@ -29,7 +28,7 @@ terraform {
   required_providers {
     credentials-one = {
       source  = "credentials-one/credentials-one"
-      version = "~> 1.0.3"
+      version = "~> 1.0.9"
     }
   }
 }

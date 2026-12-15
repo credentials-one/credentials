@@ -16,7 +16,7 @@ The published npm package is `@credentials-one/mcp-server`. Configure an MCP-com
   "mcpServers": {
     "credentials-one": {
       "command": "npx",
-      "args": ["--yes", "@credentials-one/mcp-server@1.0.8"],
+      "args": ["--yes", "@credentials-one/mcp-server@1.0.9"],
       "env": {
         "CREDENTIALS_TOKEN": "sf_pat_REPLACE_ME",
         "CREDENTIALS_KEY": "sf_kek_REPLACE_ME",
@@ -28,7 +28,7 @@ The published npm package is `@credentials-one/mcp-server`. Configure an MCP-com
 }
 ```
 
-`CREDENTIALS_KEY` is required only for Local-mode tokens. For Server-mode tokens, omit it. `CREDENTIALS_URL` is optional and defaults to `https://credentials.one`; set it only for a self-hosted instance. Store the token and key in the AI client's protected environment or OS secret manager, not in a committed project file.
+`CREDENTIALS_KEY` is required only for Local-mode tokens. For Server-mode tokens, omit it. No base URL is needed — the server connects to `https://credentials.one` by default. Store the token and key in the AI client's protected environment or OS secret manager, not in a committed project file.
 
 The server offers two tools: `list_allowed_credentials` and `get_credential_field`. Every field read requires a reason, which is written to the Credentials.one audit trail. Start with the narrowest token scopes, item IDs, and fields the agent needs.
 
@@ -45,7 +45,6 @@ Set these environment variables in the MCP client's server configuration:
 
 | Variable | Required | Example |
 | --- | --- | --- |
-| `CREDENTIALS_URL` | No | Defaults to `https://credentials.one`; set only for a self-hosted instance |
 | `CREDENTIALS_TOKEN` | Yes | `sf_pat_…` |
 | `CREDENTIALS_KEY` | Local mode only | `sf_kek_…` |
 | `CREDENTIALS_MCP_ALLOWED_ITEM_IDS` | Yes | comma-separated UUIDs |
@@ -61,7 +60,7 @@ npm install --workspaces=false --install-links=true
 npm run build
 ```
 
-Point the AI client to `node` running `dist/index.js`, with the required variables above in its MCP server environment. `CREDENTIALS_URL` is optional and defaults to `https://credentials.one`. For local development before installation, run `npm start` after building.
+Point the AI client to `node` running `dist/index.js`, with the required variables above in its MCP server environment. No base URL is needed (`https://credentials.one` is the default). For local development before installation, run `npm start` after building.
 
 The allowlists are enforced by this MCP server process. The product API independently checks the token scopes and access rules. In Local mode, the API must return the encrypted item and token key wraps to the MCP process so it can decrypt locally; therefore the product audit records the selected field and reason, while the API token itself remains the authoritative product-side scope boundary.
 

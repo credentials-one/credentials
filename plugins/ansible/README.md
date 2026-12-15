@@ -6,5 +6,7 @@ Official zero-knowledge Ansible Galaxy collection for [Credentials.one](https://
 
 ```bash
 ansible-galaxy collection build
-ansible-galaxy collection publish credentials_one-vault-1.0.0.tar.gz --token "$GALAXY_TOKEN"
+ansible-galaxy collection publish credentials_one-vault-1.0.9.tar.gz --token "$GALAXY_TOKEN"
 ```
+
+No base URL is needed — the collection connects to `https://credentials.one` by default.

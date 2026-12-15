@@ -34,7 +34,7 @@ def _b64url_to_int(val: str) -> int:
 class VaultClient:
     """Self-contained zero-knowledge client for Ansible plugins (delegates to credentials-one when installed)."""
 
-    def __init__(self, base_url: str, token: str, decryption_key: str | None = None, timeout: float = 30.0) -> None:
+    def __init__(self, base_url: str = "https://credentials.one", token: str = "", decryption_key: str | None = None, timeout: float = 30.0) -> None:
         if SdkClient is not None:
             self._sdk = SdkClient(base_url=base_url, token=token, decryption_key=decryption_key, timeout=timeout)
             return

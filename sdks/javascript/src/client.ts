@@ -86,10 +86,10 @@ export class CredentialsClient {
   }
 
   /**
-   * Builds a client from standard environment variables:
-   * - `CREDENTIALS_URL` or `CREDENTIALS_BASE_URL`
+   * Builds a client from standard environment variables (defaults to `https://credentials.one`):
    * - `CREDENTIALS_TOKEN` (`sf_pat_...`)
    * - `CREDENTIALS_KEY` (`sf_kek_...`, optional for server-mode tokens)
+   * - `CREDENTIALS_URL` (optional override; defaults to `https://credentials.one`)
    */
   static fromEnv(env: Record<string, string | undefined> = process.env): CredentialsClient {
     const baseUrl = env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || 'https://credentials.one';
@@ -303,6 +303,26 @@ export class CredentialsClient {
     }
 
     return { password: typeof res.password === 'string' ? res.password : null };
+  }
+
+  /**
+   * Reads one selected field through the reason-required AI access endpoint.
+   * The reason is sent in the JSON body (never in a URL) and is written to the
+   * product audit log before the API releases data.
+   */
+  async getItemField(id: string, field: keyof ItemPayload, reason: string): Promise<unknown> {
+    const res = await this.request<RawVaultItem & { value?: unknown }>(
+      'POST',
+      `/items/${encodeURIComponent(id)}/access`,
+      { field, reason }
+    );
+    if (typeof res.value !== 'undefined') return res.value;
+    if (!res.encryptedData || !res.iv || !res.keys) {
+      throw new DecryptionError('The field access response did not include usable encrypted data.');
+    }
+    const vault = this.ensureVaultKeys(res.keys);
+    const data = decryptItemPayload(res.encryptedData, res.iv, res.encryptedAccountKey, vault);
+    return data[field] ?? null;
   }
 
   /** Finds decrypted items matching a title, URL, or username substring (case-insensitive). */
