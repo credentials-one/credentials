@@ -25,6 +25,10 @@ public class CredentialsClient {
     private final String apiRoot;
     private final String token;
     private final String decryptionKey;
+    private final String tool;
+    private final String requestSecret;
+    private final String clientId;
+    private final String clientSecret;
     private final HttpClient http;
     private final Duration timeout;
     private volatile VaultCrypto.UnwrappedVaultKeys cachedVault;
@@ -42,6 +46,14 @@ public class CredentialsClient {
     }
 
     public CredentialsClient(String baseUrl, String token, String decryptionKey, Duration timeout) {
+        this(baseUrl, token, decryptionKey, timeout, "sdk-java",
+                System.getenv("CREDENTIALS_REQUEST_SECRET"),
+                System.getenv("CREDENTIALS_CLIENT_ID"),
+                System.getenv("CREDENTIALS_CLIENT_SECRET"));
+    }
+
+    public CredentialsClient(String baseUrl, String token, String decryptionKey, Duration timeout,
+                             String tool, String requestSecret, String clientId, String clientSecret) {
         if (token == null || token.trim().isEmpty()) {
             throw new CredentialsException("API token (sf_pat_...) is required", 401, "AUTHENTICATION_ERROR");
         }
@@ -60,15 +72,32 @@ public class CredentialsClient {
         this.apiRoot = normalizeApiRoot(baseUrl);
         this.token = cleanToken;
         this.decryptionKey = cleanKey;
+        this.tool = (tool != null && !tool.trim().isEmpty()) ? tool.trim() : "sdk-java";
+        this.requestSecret = (requestSecret != null && !requestSecret.trim().isEmpty()) ? requestSecret.trim() : null;
+        this.clientId = (clientId != null && !clientId.trim().isEmpty()) ? clientId.trim() : null;
+        this.clientSecret = (clientSecret != null && !clientSecret.trim().isEmpty()) ? clientSecret.trim() : null;
         this.timeout = timeout;
         this.http = HttpClient.newBuilder().connectTimeout(timeout).build();
     }
 
     public static CredentialsClient fromEnv() {
+        return fromEnvForTool("sdk-java");
+    }
+
+    public static CredentialsClient fromEnvForTool(String tool) {
         String url = System.getenv("CREDENTIALS_URL");
         if (url == null || url.isEmpty()) url = System.getenv("CREDENTIALS_BASE_URL");
         if (url == null || url.isEmpty()) url = "https://credentials.one";
-        return new CredentialsClient(url, System.getenv("CREDENTIALS_TOKEN"), System.getenv("CREDENTIALS_KEY"));
+        return new CredentialsClient(
+                url,
+                System.getenv("CREDENTIALS_TOKEN"),
+                System.getenv("CREDENTIALS_KEY"),
+                Duration.ofSeconds(30),
+                tool,
+                System.getenv("CREDENTIALS_REQUEST_SECRET"),
+                System.getenv("CREDENTIALS_CLIENT_ID"),
+                System.getenv("CREDENTIALS_CLIENT_SECRET")
+        );
     }
 
     private static String normalizeApiRoot(String baseUrl) {
@@ -104,7 +133,15 @@ public class CredentialsClient {
                     .uri(URI.create(apiRoot + path))
                     .timeout(timeout)
                     .header("Authorization", "Bearer " + token)
-                    .header("Accept", "application/json");
+                    .header("Accept", "application/json")
+                    .header("X-Credentials-Tool", tool);
+            if (requestSecret != null) {
+                builder.header("X-Credentials-Secret", requestSecret);
+            }
+            if (clientId != null && clientSecret != null) {
+                builder.header("X-Client-Id", clientId);
+                builder.header("X-Client-Secret", clientSecret);
+            }
             if (body != null) {
                 builder.header("Content-Type", "application/json");
                 builder.method(method, HttpRequest.BodyPublishers.ofString(GSON.toJson(body), StandardCharsets.UTF_8));

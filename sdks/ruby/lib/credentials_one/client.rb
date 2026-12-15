@@ -26,7 +26,7 @@ module CredentialsOne
 
     attr_reader :api_root
 
-    def initialize(token:, base_url: 'https://credentials.one', decryption_key: nil, timeout: 30)
+    def initialize(token:, base_url: 'https://credentials.one', decryption_key: nil, timeout: 30, tool: 'sdk-ruby', request_secret: nil, client_id: nil, client_secret: nil)
       clean_token = token.to_s.strip
       raise AuthenticationError.new('API token (sf_pat_...) is required', 401) if clean_token.empty?
       if clean_token.start_with?(API_TOKEN_LOCAL_KEY_PREFIX)
@@ -46,6 +46,13 @@ module CredentialsOne
       @token = clean_token
       @decryption_key = clean_key
       @timeout = timeout
+      @tool = tool.to_s.strip.empty? ? 'sdk-ruby' : tool.to_s.strip
+      @request_secret = request_secret.to_s.strip
+      @request_secret = nil if @request_secret.empty?
+      @client_id = client_id.to_s.strip
+      @client_id = nil if @client_id.empty?
+      @client_secret = client_secret.to_s.strip
+      @client_secret = nil if @client_secret.empty?
       @cached_vault = nil
     end
 
@@ -53,7 +60,11 @@ module CredentialsOne
       new(
         base_url: env['CREDENTIALS_URL'] || env['CREDENTIALS_BASE_URL'] || 'https://credentials.one',
         token: env['CREDENTIALS_TOKEN'] || '',
-        decryption_key: env['CREDENTIALS_KEY']
+        decryption_key: env['CREDENTIALS_KEY'],
+        tool: env['CREDENTIALS_TOOL'] || 'sdk-ruby',
+        request_secret: env['CREDENTIALS_REQUEST_SECRET'],
+        client_id: env['CREDENTIALS_CLIENT_ID'],
+        client_secret: env['CREDENTIALS_CLIENT_SECRET']
       )
     end
 
@@ -199,6 +210,12 @@ module CredentialsOne
       req = klass.new(uri.request_uri)
       req['Authorization'] = "Bearer #{@token}"
       req['Accept'] = 'application/json'
+      req['X-Credentials-Tool'] = @tool
+      req['X-Credentials-Secret'] = @request_secret if @request_secret
+      if @client_id && @client_secret
+        req['X-Client-Id'] = @client_id
+        req['X-Client-Secret'] = @client_secret
+      end
       if body
         req['Content-Type'] = 'application/json'
         req.body = JSON.generate(body)

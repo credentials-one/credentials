@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import {
+  AuthMethod,
   CredentialsClient,
   CredentialsError,
   DecryptedVaultItem,
@@ -48,6 +49,7 @@ Usage:
 
 Commands:
   doctor                        Verify URL, token format, and API connectivity
+  whoami                        Show token, tool, scopes, and auth method from /api/v1/auth/whoami
   list                          List accessible vault items (--limit, --cursor, --page-size, --search, --no-decrypt)
   find <query>                  Find items whose title, URL, or username matches query
   get <id-or-title>             Fetch an item or specific field (--field, --raw, --no-decrypt)
@@ -64,6 +66,13 @@ Global Options:
   --url <url>                   Vault URL (default: https://credentials.one; override with CREDENTIALS_URL)
   --token <sf_pat_...>          Personal access token (default: $CREDENTIALS_TOKEN)
   --key <sf_kek_...>            Local decryption key (default: $CREDENTIALS_KEY; never sent)
+  --auth-method <method>        Auth method: token | dynamic | oauth (default: $CREDENTIALS_AUTH_METHOD)
+  --request-secret <secret>     Shared request secret (default: $CREDENTIALS_REQUEST_SECRET)
+  --client-id <sf_cid_...>      Client ID (default: $CREDENTIALS_CLIENT_ID)
+  --client-secret <sf_cs_...>   Client secret (default: $CREDENTIALS_CLIENT_SECRET)
+  --cert-key-file <path>        PEM private key for certificate signing ($CREDENTIALS_CERT_KEY_FILE)
+  --cert-file <path>            Leaf certificate PEM/DER for CA mode ($CREDENTIALS_CERT_FILE)
+  --ssh-key-file <path>         SSH private key for SSH request signing ($CREDENTIALS_SSH_KEY_FILE)
   --json                        Emit JSON output
   -h, --help                    Show help
   -v, --version                 Show version
@@ -147,10 +156,25 @@ function boolFlag(flags: ParsedArgs['flags'], key: string): boolean {
 }
 
 function createClient(flags: ParsedArgs['flags'], env: Record<string, string | undefined>): CredentialsClient {
-  const baseUrl = strFlag(flags, 'url') || env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || 'https://credentials.one';
-  const token = strFlag(flags, 'token') || env.CREDENTIALS_TOKEN || '';
-  const decryptionKey = strFlag(flags, 'key') || env.CREDENTIALS_KEY || undefined;
-  return new CredentialsClient({ baseUrl, token, decryptionKey });
+  const authMethodFlag = strFlag(flags, 'auth-method');
+  const rawAuth = authMethodFlag?.trim().toLowerCase();
+  const authMethod: AuthMethod | undefined =
+    rawAuth === 'token' || rawAuth === 'dynamic' || rawAuth === 'oauth' ? rawAuth : undefined;
+  return CredentialsClient.fromEnv(env, {
+    tool: 'cli',
+    baseUrl: strFlag(flags, 'url'),
+    token: strFlag(flags, 'token'),
+    decryptionKey: strFlag(flags, 'key'),
+    authMethod,
+    requestSecret: strFlag(flags, 'request-secret'),
+    clientId: strFlag(flags, 'client-id'),
+    clientSecret: strFlag(flags, 'client-secret'),
+    certKeyFile: strFlag(flags, 'cert-key-file'),
+    certFile: strFlag(flags, 'cert-file'),
+    certKeyPassphrase: strFlag(flags, 'cert-key-passphrase'),
+    sshKeyFile: strFlag(flags, 'ssh-key-file'),
+    sshKeyPassphrase: strFlag(flags, 'ssh-key-passphrase'),
+  });
 }
 
 function getField(item: DecryptedVaultItem, field: string): string {
@@ -248,6 +272,16 @@ export async function runCli(argv: string[], io: CliIo = {
           io.stdout(JSON.stringify(summary, null, 2));
         } else {
           io.stdout(`OK: connected to ${summary.apiRoot} (mode=${summary.mode}, visibleSample=${summary.sampleItemsVisible})`);
+        }
+        return 0;
+      }
+
+      case 'whoami': {
+        const info = await client.whoami();
+        if (jsonOut) {
+          io.stdout(JSON.stringify(info, null, 2));
+        } else {
+          io.stdout(`Token: ${info.name} (${info.tokenId}) · mode=${info.mode} · auth=${info.authMethod} · tool=${info.tool}`);
         }
         return 0;
       }

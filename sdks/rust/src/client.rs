@@ -38,6 +38,10 @@ pub struct CredentialsClient {
     api_root: String,
     token: String,
     decryption_key: Option<String>,
+    tool: String,
+    request_secret: Option<String>,
+    client_id: Option<String>,
+    client_secret: Option<String>,
     http: HttpClient,
     cached_vault: Mutex<Option<UnwrappedVaultKeys>>,
 }
@@ -95,6 +99,12 @@ impl CredentialsClient {
             format!("{trimmed}/api/v1")
         };
 
+        let clean_opt = |name: &str| {
+            std::env::var(name)
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
         let http = HttpClient::builder()
             .timeout(Duration::from_secs(30))
             .build()?;
@@ -102,6 +112,10 @@ impl CredentialsClient {
             api_root,
             token: clean_token.to_string(),
             decryption_key: clean_key,
+            tool: clean_opt("CREDENTIALS_TOOL").unwrap_or_else(|| "sdk-rust".to_string()),
+            request_secret: clean_opt("CREDENTIALS_REQUEST_SECRET"),
+            client_id: clean_opt("CREDENTIALS_CLIENT_ID"),
+            client_secret: clean_opt("CREDENTIALS_CLIENT_SECRET"),
             http,
             cached_vault: Mutex::new(None),
         })
@@ -114,6 +128,22 @@ impl CredentialsClient {
         let token = std::env::var("CREDENTIALS_TOKEN").unwrap_or_default();
         let key = std::env::var("CREDENTIALS_KEY").ok();
         Self::new(&url, &token, key.as_deref())
+    }
+
+    pub fn with_auth_options(
+        mut self,
+        tool: Option<&str>,
+        request_secret: Option<&str>,
+        client_id: Option<&str>,
+        client_secret: Option<&str>,
+    ) -> Self {
+        if let Some(t) = tool.map(str::trim).filter(|s| !s.is_empty()) {
+            self.tool = t.to_string();
+        }
+        self.request_secret = request_secret.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        self.client_id = client_id.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        self.client_secret = client_secret.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        self
     }
 
     fn ensure_vault(
@@ -149,7 +179,16 @@ impl CredentialsClient {
             .http
             .request(method, format!("{}{}", self.api_root, path))
             .bearer_auth(&self.token)
-            .header("Accept", "application/json");
+            .header("Accept", "application/json")
+            .header("X-Credentials-Tool", &self.tool);
+        if let Some(ref secret) = self.request_secret {
+            req = req.header("X-Credentials-Secret", secret);
+        }
+        if let (Some(ref cid), Some(ref csec)) = (&self.client_id, &self.client_secret) {
+            req = req
+                .header("X-Client-Id", cid)
+                .header("X-Client-Secret", csec);
+        }
         if let Some(b) = body {
             req = req.json(b);
         }

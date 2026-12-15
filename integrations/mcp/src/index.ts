@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { decryptItemPayload, unwrapVaultKeys } from '@credentials-one/sdk';
+import { McpAuthClient } from './auth.js';
 
 const requiredEnv = (name: string): string => {
   const value = process.env[name]?.trim();
@@ -24,23 +25,12 @@ if (allowedFields.size === 0 || [...allowedFields].some((field) => !validFields.
 }
 
 const baseUrl = (process.env.CREDENTIALS_URL || process.env.CREDENTIALS_BASE_URL || 'https://credentials.one').trim().replace(/\/+$/, '');
-const token = requiredEnv('CREDENTIALS_TOKEN');
 const decryptionKey = process.env.CREDENTIALS_KEY?.trim();
 const apiRoot = baseUrl.endsWith('/api/v1') ? baseUrl : `${baseUrl}/api/v1`;
+const authClient = new McpAuthClient(apiRoot, process.env);
 
 async function requestField(itemId: string, field: string, reason: string): Promise<unknown> {
-  const response = await fetch(`${apiRoot}/items/${encodeURIComponent(itemId)}/access`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    cache: 'no-store',
-    body: JSON.stringify({ field, reason }),
-  });
-  const payload = await response.json().catch(() => ({})) as Record<string, any>;
-  if (!response.ok) throw new Error(typeof payload.error === 'string' ? payload.error : `Credentials.one returned HTTP ${response.status}.`);
+  const payload = await authClient.requestJson('POST', `/items/${encodeURIComponent(itemId)}/access`, { field, reason });
   if (Object.hasOwn(payload, 'value')) return payload.value;
   if (!decryptionKey || !payload.keys || !payload.encryptedData || !payload.iv) {
     throw new Error('This token returned local-mode ciphertext, but CREDENTIALS_KEY is missing or the response is incomplete.');
@@ -49,7 +39,7 @@ async function requestField(itemId: string, field: string, reason: string): Prom
   const data = decryptItemPayload(payload.encryptedData, payload.iv, payload.encryptedAccountKey, vaultKeys);
   return data[field] ?? null;
 }
-const server = new McpServer({ name: 'credentials-one', version: '1.0.8' });
+const server = new McpServer({ name: 'credentials-one', version: '1.2.0' });
 
 server.registerTool(
   'list_allowed_credentials',

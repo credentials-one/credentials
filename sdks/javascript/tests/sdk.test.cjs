@@ -239,3 +239,140 @@ test('package exports the same SDK to Node import and require consumers', async 
   assert.deepEqual(Object.keys(esm).sort(), Object.keys(cjs).sort());
   assert.equal(typeof esm.CredentialsClient, 'function');
 });
+
+test('sends X-Credentials-Tool, request secret, dynamic exchange + 401 refresh, and cert/SSH signatures', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const fixturesDir = path.resolve(__dirname, '../../../backend/tests/fixtures/api-auth');
+  const leafKeyFile = path.join(fixturesDir, 'leaf.key.pem');
+  const leafCertFile = path.join(fixturesDir, 'leaf.cert.pem');
+  const caCertPem = fs.readFileSync(path.join(fixturesDir, 'ca.cert.pem'), 'utf8');
+  const sshKeyFile = path.join(fixturesDir, 'ssh-ed25519.key.openssh');
+  const sshPrivPem = fs.readFileSync(path.join(fixturesDir, 'ssh-ed25519.key.pem'), 'utf8');
+  const sshPubObj = crypto.createPublicKey(sshPrivPem);
+
+  const pat = 'sf_pat_' + crypto.randomBytes(32).toString('base64url');
+  const requestSecret = 'SharedSecretForSdkTest123456';
+  let issuedCount = 0;
+  let forceExpiredOnce = true;
+
+  const verifySigned = (req, rawBody, bearer) => {
+    const ts = req.headers['x-credentials-timestamp'];
+    const nonce = req.headers['x-credentials-nonce'];
+    const certSig = req.headers['x-credentials-cert-signature'];
+    const leafDerB64 = req.headers['x-credentials-certificate'];
+    const sshSig = req.headers['x-credentials-ssh-signature'];
+    assert.ok(ts && nonce && certSig && leafDerB64 && sshSig);
+
+    const leafCert = new crypto.X509Certificate(Buffer.from(leafDerB64, 'base64'));
+    const caCert = new crypto.X509Certificate(caCertPem);
+    assert.equal(leafCert.verify(caCert.publicKey), true);
+
+    const bodyHash = crypto.createHash('sha256').update(rawBody).digest('hex');
+    const bindHash = crypto.createHash('sha256').update(bearer, 'utf8').digest('hex');
+    const canonical = ['credentials-request-v1', req.method, req.url, ts, nonce, bodyHash, bindHash].join('\n');
+    assert.equal(crypto.verify('sha256', Buffer.from(canonical, 'utf8'), leafCert.publicKey, Buffer.from(certSig, 'base64')), true);
+    assert.equal(crypto.verify(null, Buffer.from(canonical, 'utf8'), sshPubObj, Buffer.from(sshSig, 'base64')), true);
+  };
+
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const rawBody = Buffer.concat(chunks);
+      assert.match(String(req.headers['x-credentials-tool'] || ''), /^sdk-javascript\//);
+      assert.equal(req.headers['x-credentials-secret'], requestSecret);
+
+      if (req.method === 'POST' && req.url === '/api/v1/auth/token') {
+        assert.equal(req.headers.authorization, `Bearer ${pat}`);
+        verifySigned(req, rawBody, pat);
+        issuedCount++;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: `sf_dat_token_${issuedCount}`, token_type: 'Bearer', expires_in: 600 }));
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/api/v1/auth/whoami') {
+        if (forceExpiredOnce) {
+          forceExpiredOnce = false;
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Access token expired' }));
+          return;
+        }
+        const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        assert.equal(bearer, 'sf_dat_token_2');
+        verifySigned(req, rawBody, bearer);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ tokenId: 't1', name: 'dyn', scopes: ['read:account'], mode: 'local', tool: 'sdk-javascript', toolVersion: '1.1.0', authMethod: 'dynamic' }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const client = new CredentialsClient({
+      baseUrl,
+      token: pat,
+      authMethod: 'dynamic',
+      requestSecret,
+      certKeyFile: leafKeyFile,
+      certFile: leafCertFile,
+      sshKeyFile,
+    });
+    const who = await client.whoami();
+    assert.equal(who.authMethod, 'dynamic');
+    assert.equal(who.tool, 'sdk-javascript');
+    assert.equal(issuedCount, 2);
+  } finally {
+    server.close();
+  }
+});
+
+test('oauth authMethod works without static PAT via POST /oauth/token', async () => {
+  let tokenRequested = false;
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const bodyStr = Buffer.concat(chunks).toString('utf8');
+      assert.match(String(req.headers['x-credentials-tool'] || ''), /^sdk-javascript\//);
+      if (req.method === 'POST' && req.url === '/api/v1/oauth/token') {
+        tokenRequested = true;
+        const params = new URLSearchParams(bodyStr);
+        assert.equal(params.get('grant_type'), 'client_credentials');
+        const expectedBasic = 'Basic ' + Buffer.from('sf_cid_demo:sf_cs_demo', 'utf8').toString('base64');
+        assert.equal(req.headers.authorization, expectedBasic);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ access_token: 'sf_oat_demo', token_type: 'Bearer', expires_in: 300 }));
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/api/v1/auth/whoami') {
+        assert.equal(req.headers.authorization, 'Bearer sf_oat_demo');
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ tokenId: 't2', name: 'oauth', scopes: ['read:account'], mode: 'server', tool: 'sdk-javascript', toolVersion: '1.1.0', authMethod: 'oauth' }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const client = new CredentialsClient({
+      baseUrl,
+      authMethod: 'oauth',
+      clientId: 'sf_cid_demo',
+      clientSecret: 'sf_cs_demo',
+    });
+    const who = await client.whoami();
+    assert.equal(tokenRequested, true);
+    assert.equal(who.authMethod, 'oauth');
+  } finally {
+    server.close();
+  }
+});

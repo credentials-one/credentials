@@ -1,21 +1,25 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 try:
     from credentials_one import CredentialsClient as SdkClient  # type: ignore
 except ImportError:
     SdkClient = None
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
@@ -23,8 +27,72 @@ API_TOKEN_PREFIX = "sf_pat_"
 API_TOKEN_LOCAL_KEY_PREFIX = "sf_kek_"
 API_TOKEN_LOCAL_KEK_INFO = "credentials-api-token-kek-v2"
 API_TOKEN_KEK_INFO = "credentials-api-token-v1"
+ANSIBLE_TOOL_ID = "ansible"
+ANSIBLE_TOOL_VERSION = "1.2.0"
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 METADATA_PATCH_KEYS = {"isFavorite", "folderId"}
+
+AUTH_ARGUMENT_SPEC: dict[str, dict[str, Any]] = {
+    "base_url": {"type": "str", "required": False},
+    "token": {"type": "str", "required": False, "no_log": True},
+    "decryption_key": {"type": "str", "required": False, "no_log": True},
+    "request_secret": {"type": "str", "required": False, "no_log": True},
+    "client_id": {"type": "str", "required": False},
+    "client_secret": {"type": "str", "required": False, "no_log": True},
+    "auth_method": {"type": "str", "required": False, "choices": ["token", "dynamic", "oauth"]},
+    "cert_key_file": {"type": "str", "required": False},
+    "cert_file": {"type": "str", "required": False},
+    "cert_key_passphrase": {"type": "str", "required": False, "no_log": True},
+    "ssh_key_file": {"type": "str", "required": False},
+    "ssh_key_passphrase": {"type": "str", "required": False, "no_log": True},
+}
+
+
+def client_from_options(get_opt: Callable[[str], Any]) -> VaultClient:
+    env = os.environ
+    return VaultClient(
+        base_url=get_opt("base_url") or env.get("CREDENTIALS_URL") or env.get("CREDENTIALS_BASE_URL") or "https://credentials.one",
+        token=get_opt("token") or env.get("CREDENTIALS_TOKEN") or "",
+        decryption_key=get_opt("decryption_key") or env.get("CREDENTIALS_KEY") or None,
+        request_secret=get_opt("request_secret") or env.get("CREDENTIALS_REQUEST_SECRET") or None,
+        client_id=get_opt("client_id") or env.get("CREDENTIALS_CLIENT_ID") or None,
+        client_secret=get_opt("client_secret") or env.get("CREDENTIALS_CLIENT_SECRET") or None,
+        auth_method=get_opt("auth_method") or env.get("CREDENTIALS_AUTH_METHOD") or "token",
+        cert_key_file=get_opt("cert_key_file") or env.get("CREDENTIALS_CERT_KEY_FILE") or None,
+        cert_file=get_opt("cert_file") or env.get("CREDENTIALS_CERT_FILE") or None,
+        cert_key_passphrase=get_opt("cert_key_passphrase") or env.get("CREDENTIALS_CERT_KEY_PASSPHRASE") or None,
+        ssh_key_file=get_opt("ssh_key_file") or env.get("CREDENTIALS_SSH_KEY_FILE") or None,
+        ssh_key_passphrase=get_opt("ssh_key_passphrase") or env.get("CREDENTIALS_SSH_KEY_PASSPHRASE") or None,
+    )
+
+
+def _load_private_key(file_path: str, passphrase: str | None = None) -> Any:
+    raw = Path(file_path).read_bytes()
+    pwd = passphrase.encode("utf-8") if passphrase else None
+    text = raw.decode("utf-8", errors="ignore")
+    if "BEGIN OPENSSH PRIVATE KEY" in text:
+        return serialization.load_ssh_private_key(raw, password=pwd)
+    return serialization.load_pem_private_key(raw, password=pwd)
+
+
+def _extract_leaf_cert_der_b64(file_path: str) -> str:
+    raw = Path(file_path).read_bytes()
+    text = raw.decode("utf-8", errors="ignore")
+    cert = x509.load_pem_x509_certificate(raw) if "BEGIN CERTIFICATE" in text else x509.load_der_x509_certificate(raw)
+    return base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode("ascii")
+
+
+def _sign_canonical(private_key: Any, canonical: str) -> str:
+    payload = canonical.encode("utf-8")
+    if isinstance(private_key, ed25519.Ed25519PrivateKey):
+        sig = private_key.sign(payload)
+    elif isinstance(private_key, ec.EllipticCurvePrivateKey):
+        sig = private_key.sign(payload, ec.ECDSA(hashes.SHA256()))
+    elif isinstance(private_key, rsa.RSAPrivateKey):
+        sig = private_key.sign(payload, padding.PKCS1v15(), hashes.SHA256())
+    else:
+        raise ValueError(f"Unsupported signing key type: {type(private_key).__name__}")
+    return base64.b64encode(sig).decode("ascii")
 
 
 def _b64url_to_int(val: str) -> int:
@@ -41,20 +109,65 @@ class VaultClient:
         token: str = "",
         decryption_key: str | None = None,
         timeout: float = 30.0,
+        *,
+        request_secret: str | None = None,
+        client_id: str | None = None,
+        client_secret: str | None = None,
+        auth_method: str = "token",
+        cert_key_file: str | None = None,
+        cert_file: str | None = None,
+        cert_key_passphrase: str | None = None,
+        ssh_key_file: str | None = None,
+        ssh_key_passphrase: str | None = None,
     ) -> None:
         if SdkClient is not None:
-            self._sdk = SdkClient(base_url=base_url, token=token, decryption_key=decryption_key, timeout=timeout)
+            self._sdk = SdkClient(
+                base_url=base_url,
+                token=token,
+                decryption_key=decryption_key,
+                timeout=timeout,
+                tool=ANSIBLE_TOOL_ID,
+                request_secret=request_secret,
+                client_id=client_id,
+                client_secret=client_secret,
+                auth_method=auth_method,
+                cert_key_file=cert_key_file,
+                cert_file=cert_file,
+                cert_key_passphrase=cert_key_passphrase,
+                ssh_key_file=ssh_key_file,
+                ssh_key_passphrase=ssh_key_passphrase,
+            )
             return
         self._sdk = None
+        clean_auth = (auth_method or "token").strip().lower()
+        if clean_auth not in ("token", "dynamic", "oauth"):
+            raise ValueError(f"Unsupported auth_method '{auth_method}'. Use 'token', 'dynamic', or 'oauth'.")
         clean_token = (token or "").strip()
-        if not clean_token or clean_token.startswith(API_TOKEN_LOCAL_KEY_PREFIX) or not clean_token.startswith(API_TOKEN_PREFIX):
+        if clean_token.startswith(API_TOKEN_LOCAL_KEY_PREFIX):
+            raise ValueError("Never pass sf_kek_... as token.")
+        if clean_auth != "oauth" and (not clean_token or not clean_token.startswith(API_TOKEN_PREFIX)):
             raise ValueError("A valid sf_pat_... API token is required (never pass sf_kek_... as token).")
+        if clean_auth == "oauth" and clean_token and not clean_token.startswith(API_TOKEN_PREFIX):
+            raise ValueError("API token must start with sf_pat_...")
+        clean_cid = client_id.strip() if client_id and client_id.strip() else None
+        clean_csec = client_secret.strip() if client_secret and client_secret.strip() else None
+        if clean_auth == "oauth" and (not clean_cid or not clean_csec):
+            raise ValueError("OAuth auth_method requires both client_id and client_secret.")
         trimmed = (base_url or "https://credentials.one").strip().rstrip("/")
         self.api_root = trimmed if trimmed.endswith("/api/v1") else (f"{trimmed}/v1" if trimmed.endswith("/api") else f"{trimmed}/api/v1")
         self._token = clean_token
         self._dek = decryption_key.strip() if decryption_key and decryption_key.strip() else None
         self._timeout = timeout
+        self._request_secret = request_secret.strip() if request_secret and request_secret.strip() else None
+        self._client_id = clean_cid
+        self._client_secret = clean_csec
+        self._auth_method = clean_auth
+        self._cert_key = _load_private_key(cert_key_file, cert_key_passphrase) if cert_key_file and cert_key_file.strip() else None
+        self._cert_leaf_der_b64 = _extract_leaf_cert_der_b64(cert_file) if cert_file and cert_file.strip() else None
+        self._ssh_key = _load_private_key(ssh_key_file, ssh_key_passphrase) if ssh_key_file and ssh_key_file.strip() else None
         self._vault: tuple[bytes, rsa.RSAPrivateKey] | None = None
+        self._cached_access_token: str | None = None
+        self._cached_access_expires_at: float = 0.0
 
     @property
     def is_local_mode(self) -> bool:
@@ -67,17 +180,112 @@ class VaultClient:
             self._sdk.clear_cache()
         else:
             self._vault = None
+            self._cached_access_token = None
+            self._cached_access_expires_at = 0.0
 
-    def _req(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-        headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}
-        data = None
-        if body is not None:
-            headers["Content-Type"] = "application/json"
-            data = json.dumps(body).encode("utf-8")
-        req = urllib.request.Request(f"{self.api_root}{path}", data=data, headers=headers, method=method)
+    def _sign_headers(self, method: str, url: str, raw_body: bytes, binding_value: str) -> dict[str, str]:
+        if self._cert_key is None and self._ssh_key is None:
+            return {}
+        parsed = urllib.parse.urlparse(url)
+        path_with_query = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+        ts = str(int(time.time()))
+        nonce = base64.urlsafe_b64encode(os.urandom(16)).rstrip(b"=").decode("ascii")
+        canonical = "\n".join([
+            "credentials-request-v1",
+            method.upper(),
+            path_with_query,
+            ts,
+            nonce,
+            hashlib.sha256(raw_body).hexdigest(),
+            hashlib.sha256(binding_value.encode("utf-8")).hexdigest(),
+        ])
+        out: dict[str, str] = {"X-Credentials-Timestamp": ts, "X-Credentials-Nonce": nonce}
+        if self._cert_key is not None:
+            out["X-Credentials-Cert-Signature"] = _sign_canonical(self._cert_key, canonical)
+            if self._cert_leaf_der_b64:
+                out["X-Credentials-Certificate"] = self._cert_leaf_der_b64
+        if self._ssh_key is not None:
+            out["X-Credentials-Ssh-Signature"] = _sign_canonical(self._ssh_key, canonical)
+        return out
+
+    def _exchange_token(self) -> str:
+        if self._auth_method == "oauth":
+            url = f"{self.api_root}/oauth/token"
+            raw_body = urllib.parse.urlencode({"grant_type": "client_credentials"}).encode("utf-8")
+            basic = base64.b64encode(f"{self._client_id}:{self._client_secret}".encode("utf-8")).decode("ascii")
+            headers: dict[str, str] = {
+                "Authorization": f"Basic {basic}",
+                "Accept": "application/json",
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Credentials-Tool": f"{ANSIBLE_TOOL_ID}/{ANSIBLE_TOOL_VERSION}",
+            }
+            if self._request_secret:
+                headers["X-Credentials-Secret"] = self._request_secret
+            headers.update(self._sign_headers("POST", url, raw_body, self._client_id or ""))
+            req = urllib.request.Request(url, data=raw_body, headers=headers, method="POST")
+            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8") or "{}")
+            self._cached_access_token = data["access_token"]
+            self._cached_access_expires_at = time.time() + max(1, int(data.get("expires_in") or 60))
+            return self._cached_access_token
+
+        url = f"{self.api_root}/auth/token"
+        raw_body = b"{}"
+        headers = {
+            "Authorization": f"Bearer {self._token}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-Credentials-Tool": f"{ANSIBLE_TOOL_ID}/{ANSIBLE_TOOL_VERSION}",
+        }
+        if self._request_secret:
+            headers["X-Credentials-Secret"] = self._request_secret
+        if self._client_id and self._client_secret:
+            headers["X-Client-Id"] = self._client_id
+            headers["X-Client-Secret"] = self._client_secret
+        headers.update(self._sign_headers("POST", url, raw_body, self._token))
+        req = urllib.request.Request(url, data=raw_body, headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=self._timeout) as resp:
-            raw = resp.read().decode("utf-8")
-            return json.loads(raw) if raw else {}
+            data = json.loads(resp.read().decode("utf-8") or "{}")
+        self._cached_access_token = data["access_token"]
+        self._cached_access_expires_at = time.time() + max(1, int(data.get("expires_in") or 60))
+        return self._cached_access_token
+
+    def _req(self, method: str, path: str, body: dict[str, Any] | None = None, *, _retried_401: bool = False) -> Any:
+        url = f"{self.api_root}{path}"
+        is_static_pat = self._auth_method == "token"
+        if is_static_pat:
+            bearer = self._token
+        elif self._cached_access_token and time.time() < self._cached_access_expires_at - 30.0:
+            bearer = self._cached_access_token
+        else:
+            bearer = self._exchange_token()
+
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers: dict[str, str] = {
+            "Authorization": f"Bearer {bearer}",
+            "Accept": "application/json",
+            "X-Credentials-Tool": f"{ANSIBLE_TOOL_ID}/{ANSIBLE_TOOL_VERSION}",
+        }
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        if self._request_secret:
+            headers["X-Credentials-Secret"] = self._request_secret
+        if is_static_pat and self._client_id and self._client_secret:
+            headers["X-Client-Id"] = self._client_id
+            headers["X-Client-Secret"] = self._client_secret
+        headers.update(self._sign_headers(method, url, data or b"", bearer))
+
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as err:
+            if err.code == 401 and self._auth_method != "token" and not _retried_401:
+                self._cached_access_token = None
+                self._cached_access_expires_at = 0.0
+                return self._req(method, path, body, _retried_401=True)
+            raise
 
     def _ensure_vault(self, keys: dict[str, Any]) -> tuple[bytes, rsa.RSAPrivateKey]:
         if self._vault is not None:

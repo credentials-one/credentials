@@ -1,3 +1,10 @@
+from .auth import (
+    DEFAULT_TOOL_ID,
+    SDK_VERSION,
+    build_auth_headers,
+    canonical_request_string,
+    sign_request_headers,
+)
 from .client import CredentialsClient
 from .crypto import (
     API_TOKEN_KEK_INFO,
@@ -32,6 +39,11 @@ __all__ = [
     "API_TOKEN_PREFIX",
     "AuthenticationError",
     "CredentialsClient",
+    "DEFAULT_TOOL_ID",
+    "SDK_VERSION",
+    "build_auth_headers",
+    "canonical_request_string",
+    "sign_request_headers",
     "CredentialsError",
     "DecryptionError",
     "ForbiddenError",

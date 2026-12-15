@@ -32,6 +32,34 @@ options:
   decryption_key:
     description: Optional local decryption key sf_kek_... (marked no_log, never transmitted).
     type: str
+  request_secret:
+    description: Optional shared request secret sent via X-Credentials-Secret (marked no_log).
+    type: str
+  client_id:
+    description: Optional client ID (sf_cid_...) for static PAT verification or OAuth exchange.
+    type: str
+  client_secret:
+    description: Optional client secret (sf_cs_..., marked no_log).
+    type: str
+  auth_method:
+    description: Authentication method (token, dynamic, or oauth).
+    choices: [token, dynamic, oauth]
+    type: str
+  cert_key_file:
+    description: Path to PEM private key for certificate request signing.
+    type: str
+  cert_file:
+    description: Path to PEM/DER leaf certificate (required when token uses CA certificate mode).
+    type: str
+  cert_key_passphrase:
+    description: Passphrase for encrypted certificate private key (marked no_log).
+    type: str
+  ssh_key_file:
+    description: Path to SSH private key for SSH request signing.
+    type: str
+  ssh_key_passphrase:
+    description: Passphrase for encrypted SSH private key (marked no_log).
+    type: str
 """
 
 EXAMPLES = r"""
@@ -78,9 +106,11 @@ options:
   type: dict
 """
 
-import os
 from ansible.module_utils.basic import AnsibleModule
-from ansible_collections.credentials_one.vault.plugins.module_utils.credentials_client import VaultClient
+from ansible_collections.credentials_one.vault.plugins.module_utils.credentials_client import (
+    AUTH_ARGUMENT_SPEC,
+    client_from_options,
+)
 
 
 def main() -> None:
@@ -90,20 +120,15 @@ def main() -> None:
             preset=dict(type="str", required=False),
             options=dict(type="dict", required=False),
             count=dict(type="int", default=1),
-            base_url=dict(type="str", required=False),
-            token=dict(type="str", required=False, no_log=True),
-            decryption_key=dict(type="str", required=False, no_log=True),
+            **AUTH_ARGUMENT_SPEC,
         ),
         supports_check_mode=True,
     )
 
     p = module.params
-    base_url = p["base_url"] or os.environ.get("CREDENTIALS_URL") or os.environ.get("CREDENTIALS_BASE_URL") or "https://credentials.one"
-    token = p["token"] or os.environ.get("CREDENTIALS_TOKEN") or ""
-    dek = p["decryption_key"] or os.environ.get("CREDENTIALS_KEY")
 
     try:
-        client = VaultClient(base_url=base_url, token=token, decryption_key=dek)
+        client = client_from_options(p.get)
         res = client.generate(
             gen_type=p["type"],
             preset=p.get("preset"),

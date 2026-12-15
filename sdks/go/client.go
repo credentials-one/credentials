@@ -23,6 +23,10 @@ type Config struct {
 	BaseURL       string
 	Token         string
 	DecryptionKey string
+	Tool          string
+	RequestSecret string
+	ClientID      string
+	ClientSecret  string
 	Timeout       time.Duration
 	MaxRetries    int
 	HTTPClient    *http.Client
@@ -33,6 +37,10 @@ type Client struct {
 	apiRoot       string
 	token         string
 	decryptionKey string
+	tool          string
+	requestSecret string
+	clientID      string
+	clientSecret  string
 	maxRetries    int
 	httpClient    *http.Client
 
@@ -95,18 +103,31 @@ func NewClient(cfg Config) (*Client, error) {
 		retries = 0
 	}
 
+	tool := strings.TrimSpace(cfg.Tool)
+	if tool == "" {
+		tool = "sdk-go"
+	}
+
 	return &Client{
 		apiRoot:       apiRoot,
 		token:         token,
 		decryptionKey: dek,
+		tool:          tool,
+		requestSecret: strings.TrimSpace(cfg.RequestSecret),
+		clientID:      strings.TrimSpace(cfg.ClientID),
+		clientSecret:  strings.TrimSpace(cfg.ClientSecret),
 		maxRetries:    retries,
 		httpClient:    httpClient,
 	}, nil
 }
 
-// NewClientFromEnv constructs a client from CREDENTIALS_TOKEN and CREDENTIALS_KEY
-// (defaults to https://credentials.one; optional CREDENTIALS_URL override).
+// NewClientFromEnv constructs a client from CREDENTIALS_* environment variables.
 func NewClientFromEnv() (*Client, error) {
+	return NewClientFromEnvForTool("sdk-go")
+}
+
+// NewClientFromEnvForTool constructs a client from CREDENTIALS_* env vars with a specific tool id.
+func NewClientFromEnvForTool(tool string) (*Client, error) {
 	baseURL := os.Getenv("CREDENTIALS_URL")
 	if baseURL == "" {
 		baseURL = os.Getenv("CREDENTIALS_BASE_URL")
@@ -118,6 +139,10 @@ func NewClientFromEnv() (*Client, error) {
 		BaseURL:       baseURL,
 		Token:         os.Getenv("CREDENTIALS_TOKEN"),
 		DecryptionKey: os.Getenv("CREDENTIALS_KEY"),
+		Tool:          tool,
+		RequestSecret: os.Getenv("CREDENTIALS_REQUEST_SECRET"),
+		ClientID:      os.Getenv("CREDENTIALS_CLIENT_ID"),
+		ClientSecret:  os.Getenv("CREDENTIALS_CLIENT_SECRET"),
 	})
 }
 
@@ -175,6 +200,14 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body any, o
 		}
 		req.Header.Set("Authorization", "Bearer "+c.token)
 		req.Header.Set("Accept", "application/json")
+		req.Header.Set("X-Credentials-Tool", c.tool)
+		if c.requestSecret != "" {
+			req.Header.Set("X-Credentials-Secret", c.requestSecret)
+		}
+		if c.clientID != "" && c.clientSecret != "" {
+			req.Header.Set("X-Client-Id", c.clientID)
+			req.Header.Set("X-Client-Secret", c.clientSecret)
+		}
 		if bodyBytes != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}

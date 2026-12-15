@@ -20,5 +20,17 @@ No base URL is needed — the collection connects to `https://credentials.one` b
 
 ```bash
 ansible-galaxy collection build
-ansible-galaxy collection publish credentials_one-vault-1.1.0.tar.gz --token "$GALAXY_TOKEN"
+ansible-galaxy collection publish credentials_one-vault-1.2.0.tar.gz --token "$GALAXY_TOKEN"
 ```
+
+## Authentication, Tool Assignment & Request Signing
+
+Every module and lookup in this collection sends `X-Credentials-Tool: ansible/<version>` so Credentials.one audit events identify Ansible and tokens restricted to `ansible` are enforced server-side.
+
+All modules and lookup plugins accept optional parameters (or matching `CREDENTIALS_*` environment variables):
+
+- `auth_method` (`CREDENTIALS_AUTH_METHOD`): `token` (default), `dynamic` (`sf_dat_...`), or `oauth` (`sf_oat_...`)
+- `request_secret` (`CREDENTIALS_REQUEST_SECRET`): Shared secret sent in `X-Credentials-Secret`
+- `client_id` / `client_secret` (`CREDENTIALS_CLIENT_ID` / `CREDENTIALS_CLIENT_SECRET`): Client credentials (`sf_cid_...` / `sf_cs_...`)
+- `cert_key_file` / `cert_file` (`CREDENTIALS_CERT_KEY_FILE` / `CREDENTIALS_CERT_FILE`): Certificate request signing key and optional leaf certificate (requires `credentials-one` Python SDK when enabled)
+- `ssh_key_file` / `key_passphrase` (`CREDENTIALS_SSH_KEY_FILE` / `CREDENTIALS_KEY_PASSPHRASE`): SSH request signing key (requires `credentials-one` Python SDK when enabled)

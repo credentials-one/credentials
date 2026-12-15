@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.1.0)"
+        description: "Release version without leading v (e.g. 1.2.0)"
         required: true
-        default: "1.1.0"
+        default: "1.2.0"
       publish_ansible:
         description: "Publish the Ansible Galaxy collection (requires GALAXY_API_TOKEN secret)"
         required: false
@@ -164,6 +164,7 @@ jobs:
           npm ci --no-audit --no-fund
           (cd sdks/javascript && npm run build && npm publish --access public)
           (cd cli && npm run build && npm publish --access public)
+          (cd integrations/mcp && npm install --workspaces=false --install-links=true --no-audit --no-fund && npm run build && npm publish --access public)
       - name: Publish PyPI package (when PYPI_API_TOKEN secret is set)
         env:
           TWINE_USERNAME: __token__

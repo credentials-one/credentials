@@ -18,13 +18,25 @@ public sealed class CredentialsClient : IDisposable
     private readonly string _apiRoot;
     private readonly string _token;
     private readonly string? _decryptionKey;
+    private readonly string _tool;
+    private readonly string? _requestSecret;
+    private readonly string? _clientId;
+    private readonly string? _clientSecret;
     private readonly HttpClient _http;
     private UnwrappedVaultKeys? _cachedVault;
 
     public static CredentialsClient ForCredentialsOne(string token, string? decryptionKey = null, HttpClient? httpClient = null)
         => new("https://credentials.one", token, decryptionKey, httpClient);
 
-    public CredentialsClient(string baseUrl, string token, string? decryptionKey = null, HttpClient? httpClient = null)
+    public CredentialsClient(
+        string baseUrl,
+        string token,
+        string? decryptionKey = null,
+        HttpClient? httpClient = null,
+        string? tool = null,
+        string? requestSecret = null,
+        string? clientId = null,
+        string? clientSecret = null)
     {
         if (string.IsNullOrWhiteSpace(token))
             throw new CredentialsException("API token (sf_pat_...) is required.", 401);
@@ -41,6 +53,10 @@ public sealed class CredentialsClient : IDisposable
         _apiRoot = NormalizeApiRoot(baseUrl);
         _token = cleanToken;
         _decryptionKey = cleanKey;
+        _tool = string.IsNullOrWhiteSpace(tool) ? "sdk-csharp" : tool.Trim();
+        _requestSecret = string.IsNullOrWhiteSpace(requestSecret) ? Environment.GetEnvironmentVariable("CREDENTIALS_REQUEST_SECRET")?.Trim() : requestSecret.Trim();
+        _clientId = string.IsNullOrWhiteSpace(clientId) ? Environment.GetEnvironmentVariable("CREDENTIALS_CLIENT_ID")?.Trim() : clientId.Trim();
+        _clientSecret = string.IsNullOrWhiteSpace(clientSecret) ? Environment.GetEnvironmentVariable("CREDENTIALS_CLIENT_SECRET")?.Trim() : clientSecret.Trim();
         _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
     }
 
@@ -78,6 +94,14 @@ public sealed class CredentialsClient : IDisposable
         using var req = new HttpRequestMessage(method, _apiRoot + path);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Headers.TryAddWithoutValidation("X-Credentials-Tool", _tool);
+        if (!string.IsNullOrEmpty(_requestSecret))
+            req.Headers.TryAddWithoutValidation("X-Credentials-Secret", _requestSecret);
+        if (!string.IsNullOrEmpty(_clientId) && !string.IsNullOrEmpty(_clientSecret))
+        {
+            req.Headers.TryAddWithoutValidation("X-Client-Id", _clientId);
+            req.Headers.TryAddWithoutValidation("X-Client-Secret", _clientSecret);
+        }
         if (body is not null)
             req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
 

@@ -16,7 +16,7 @@ const OUT = fs.mkdtempSync(path.join(stagingRoot, 'stage-'));
 
 // Only copy repository sources. Local settings, keys and previous packages may
 // exist beside the source when a maintainer builds on their workstation.
-const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'cli', 'sdks', 'plugins'], {
+const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'cli', 'sdks', 'plugins', 'integrations'], {
   cwd: ROOT, encoding: 'utf8',
 }).split('\0'));
 for (const rel of [
@@ -62,6 +62,7 @@ fs.mkdirSync(ecoDest, { recursive: true });
 copyDir(path.join(ROOT, 'cli'), path.join(ecoDest, 'cli'));
 copyDir(path.join(ROOT, 'sdks'), path.join(ecoDest, 'sdks'));
 copyDir(path.join(ROOT, 'plugins'), path.join(ecoDest, 'plugins'));
+copyDir(path.join(ROOT, 'integrations'), path.join(ecoDest, 'integrations'));
 fs.mkdirSync(path.join(ecoDest, 'docs'), { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'docs', 'SDK_CLI_PLUGINS.md'), path.join(ecoDest, 'docs', 'SDK_CLI_PLUGINS.md'));
 fs.mkdirSync(path.join(ecoDest, 'scripts'), { recursive: true });
@@ -135,6 +136,8 @@ jobs:
   goreleaser:
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git for SHA-256 repositories
+        run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
@@ -194,6 +197,8 @@ jobs:
     env:
       HAS_TAP_TOKEN: \${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN != '' }}
     steps:
+      - name: Configure Git for SHA-256 repositories
+        run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0

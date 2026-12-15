@@ -12,7 +12,7 @@ import (
 	credentials "github.com/credentials-one/credentials/sdks/go"
 )
 
-var version = "1.1.0"
+var version = "1.2.0"
 
 // Docker Credential Helper protocol structs
 type dockerCred struct {
@@ -62,7 +62,7 @@ func main() {
 	}
 	arg := strings.TrimSpace(string(stdinBytes))
 
-	client, err := credentials.NewClientFromEnv()
+	client, err := credentials.NewClientFromEnvForTool("docker")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "credentials client error: %v\n", err)
 		os.Exit(1)

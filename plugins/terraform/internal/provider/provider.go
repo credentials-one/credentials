@@ -97,6 +97,10 @@ func (p *CredentialsProvider) Configure(ctx context.Context, req provider.Config
 		BaseURL:       baseURL,
 		Token:         token,
 		DecryptionKey: dek,
+		Tool:          "terraform",
+		RequestSecret: os.Getenv("CREDENTIALS_REQUEST_SECRET"),
+		ClientID:      os.Getenv("CREDENTIALS_CLIENT_ID"),
+		ClientSecret:  os.Getenv("CREDENTIALS_CLIENT_SECRET"),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to create Credentials client", err.Error())

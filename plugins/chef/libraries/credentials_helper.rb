@@ -16,7 +16,7 @@ module CredentialsOne
     SERVER_KEK_INFO = 'credentials-api-token-v1'
     UUID_RE = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
 
-    def initialize(base_url: 'https://credentials.one', token:, decryption_key: nil)
+    def initialize(base_url: 'https://credentials.one', token:, decryption_key: nil, request_secret: nil, client_id: nil, client_secret: nil)
       raise ArgumentError, 'API token (sf_pat_...) is required' if token.to_s.strip.empty?
       raise ArgumentError, 'Refusing to send sf_kek_... as bearer token' if token.start_with?(API_TOKEN_LOCAL_KEY_PREFIX)
       raise ArgumentError, 'Token must start with sf_pat_' unless token.start_with?(API_TOKEN_PREFIX)
@@ -29,6 +29,12 @@ module CredentialsOne
       @token = token.strip
       @dek = decryption_key.to_s.strip
       @dek = nil if @dek.empty?
+      @request_secret = request_secret.to_s.strip
+      @request_secret = nil if @request_secret.empty?
+      @client_id = client_id.to_s.strip
+      @client_id = nil if @client_id.empty?
+      @client_secret = client_secret.to_s.strip
+      @client_secret = nil if @client_secret.empty?
       @vault = nil
     end
 
@@ -37,7 +43,10 @@ module CredentialsOne
       new(
         base_url: ENV['CREDENTIALS_URL'] || ENV['CREDENTIALS_BASE_URL'] || (cfg['base_url'].to_s.empty? ? 'https://credentials.one' : cfg['base_url']),
         token: ENV['CREDENTIALS_TOKEN'] || cfg['token'].to_s,
-        decryption_key: ENV['CREDENTIALS_KEY'] || cfg['decryption_key']
+        decryption_key: ENV['CREDENTIALS_KEY'] || cfg['decryption_key'],
+        request_secret: ENV['CREDENTIALS_REQUEST_SECRET'] || cfg['request_secret'],
+        client_id: ENV['CREDENTIALS_CLIENT_ID'] || cfg['client_id'],
+        client_secret: ENV['CREDENTIALS_CLIENT_SECRET'] || cfg['client_secret']
       )
     end
 
@@ -145,6 +154,12 @@ module CredentialsOne
       req = Net::HTTP::Get.new(uri.request_uri)
       req['Authorization'] = "Bearer #{@token}"
       req['Accept'] = 'application/json'
+      req['X-Credentials-Tool'] = 'chef'
+      req['X-Credentials-Secret'] = @request_secret if @request_secret
+      if @client_id && @client_secret
+        req['X-Client-Id'] = @client_id
+        req['X-Client-Secret'] = @client_secret
+      end
       resp = http.request(req)
       raise "Credentials.one API HTTP #{resp.code}: #{resp.body}" unless resp.code.to_i.between?(200, 299)
 

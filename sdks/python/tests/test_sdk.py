@@ -9,8 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 
 from credentials_one import (
     AuthenticationError,
@@ -200,6 +201,167 @@ class TestPythonSdk(unittest.TestCase):
             self.assertEqual(client.get_item_password(created["id"])["password"], "p2")
             self.assertTrue(client.delete_item(created["id"])["deleted"])
             self.assertFalse(leaked_key)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            if prev_no_proxy is None:
+                os.environ.pop("NO_PROXY", None)
+            else:
+                os.environ["NO_PROXY"] = prev_no_proxy
+
+    def test_dynamic_exchange_refresh_and_cert_ssh_signing(self):
+        import hashlib
+        prev_no_proxy = os.environ.get("NO_PROXY")
+        os.environ["NO_PROXY"] = "127.0.0.1,localhost"
+        fixtures_dir = Path(__file__).resolve().parents[3] / "backend" / "tests" / "fixtures" / "api-auth"
+        leaf_key_file = str(fixtures_dir / "leaf.key.pem")
+        leaf_cert_file = str(fixtures_dir / "leaf.cert.pem")
+        ssh_key_file = str(fixtures_dir / "ssh-ed25519.key.openssh")
+        ca_cert = x509.load_pem_x509_certificate((fixtures_dir / "ca.cert.pem").read_bytes())
+        ssh_pub = serialization.load_ssh_public_key((fixtures_dir / "ssh-ed25519.pub").read_bytes())
+
+        raw_token = "sf_pat_" + base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode("ascii")
+        req_secret = "PySharedRequestSecret123456"
+        state = {"issued": 0, "fail_once": True}
+
+        def verify_sig(handler, body_bytes: bytes, bearer: str) -> None:
+            ts = handler.headers.get("X-Credentials-Timestamp")
+            nonce = handler.headers.get("X-Credentials-Nonce")
+            cert_sig = handler.headers.get("X-Credentials-Cert-Signature")
+            leaf_b64 = handler.headers.get("X-Credentials-Certificate")
+            ssh_sig = handler.headers.get("X-Credentials-Ssh-Signature")
+            assert ts and nonce and cert_sig and leaf_b64 and ssh_sig
+            leaf_cert = x509.load_der_x509_certificate(base64.b64decode(leaf_b64))
+            leaf_cert.verify_directly_issued_by(ca_cert)
+            canonical = "\n".join([
+                "credentials-request-v1",
+                handler.command,
+                handler.path,
+                ts,
+                nonce,
+                hashlib.sha256(body_bytes).hexdigest(),
+                hashlib.sha256(bearer.encode("utf-8")).hexdigest(),
+            ]).encode("utf-8")
+            leaf_cert.public_key().verify(base64.b64decode(cert_sig), canonical, ec.ECDSA(hashes.SHA256()))
+            ssh_pub.verify(base64.b64decode(ssh_sig), canonical)
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def _send(self, code, payload):
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                body_bytes = self.rfile.read(length) if length else b""
+                assert (self.headers.get("X-Credentials-Tool") or "").startswith("sdk-python/")
+                assert self.headers.get("X-Credentials-Secret") == req_secret
+                if self.path == "/api/v1/auth/token":
+                    assert self.headers.get("Authorization") == f"Bearer {raw_token}"
+                    verify_sig(self, body_bytes, raw_token)
+                    state["issued"] += 1
+                    self._send(200, {"access_token": f"sf_dat_py_{state['issued']}", "token_type": "Bearer", "expires_in": 600})
+                    return
+                self._send(404, {"error": "not found"})
+
+            def do_GET(self):
+                assert (self.headers.get("X-Credentials-Tool") or "").startswith("sdk-python/")
+                assert self.headers.get("X-Credentials-Secret") == req_secret
+                if self.path == "/api/v1/auth/whoami":
+                    if state["fail_once"]:
+                        state["fail_once"] = False
+                        self._send(401, {"error": "expired"})
+                        return
+                    bearer = (self.headers.get("Authorization") or "").replace("Bearer ", "")
+                    assert bearer == "sf_dat_py_2"
+                    verify_sig(self, b"", bearer)
+                    self._send(200, {"tokenId": "t1", "name": "py-dyn", "scopes": ["read:account"], "mode": "local", "tool": "sdk-python", "authMethod": "dynamic"})
+                    return
+                self._send(404, {"error": "not found"})
+
+        srv = HTTPServer(("127.0.0.1", 0), Handler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            client = CredentialsClient(
+                f"http://127.0.0.1:{srv.server_port}",
+                token=raw_token,
+                auth_method="dynamic",
+                request_secret=req_secret,
+                cert_key_file=leaf_key_file,
+                cert_file=leaf_cert_file,
+                ssh_key_file=ssh_key_file,
+            )
+            who = client.whoami()
+            self.assertEqual(who["authMethod"], "dynamic")
+            self.assertEqual(who["tool"], "sdk-python")
+            self.assertEqual(state["issued"], 2)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            if prev_no_proxy is None:
+                os.environ.pop("NO_PROXY", None)
+            else:
+                os.environ["NO_PROXY"] = prev_no_proxy
+
+    def test_oauth_client_credentials_without_pat(self):
+        import urllib.parse
+        prev_no_proxy = os.environ.get("NO_PROXY")
+        os.environ["NO_PROXY"] = "127.0.0.1,localhost"
+        seen_oauth = {"called": False}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                return
+
+            def _send(self, code, payload):
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                body_str = self.rfile.read(length).decode("utf-8") if length else ""
+                if self.path == "/api/v1/oauth/token":
+                    seen_oauth["called"] = True
+                    form = urllib.parse.parse_qs(body_str)
+                    assert form.get("grant_type") == ["client_credentials"]
+                    expected_basic = "Basic " + base64.b64encode(b"sf_cid_py:sf_cs_py").decode("ascii")
+                    assert self.headers.get("Authorization") == expected_basic
+                    self._send(200, {"access_token": "sf_oat_py", "token_type": "Bearer", "expires_in": 300})
+                    return
+                self._send(404, {"error": "not found"})
+
+            def do_GET(self):
+                assert (self.headers.get("X-Credentials-Tool") or "").startswith("sdk-python/")
+                if self.path == "/api/v1/auth/whoami":
+                    assert self.headers.get("Authorization") == "Bearer sf_oat_py"
+                    self._send(200, {"tokenId": "t2", "name": "py-oauth", "scopes": ["read:account"], "mode": "server", "tool": "sdk-python", "authMethod": "oauth"})
+                    return
+                self._send(404, {"error": "not found"})
+
+        srv = HTTPServer(("127.0.0.1", 0), Handler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            client = CredentialsClient(
+                f"http://127.0.0.1:{srv.server_port}",
+                auth_method="oauth",
+                client_id="sf_cid_py",
+                client_secret="sf_cs_py",
+            )
+            who = client.whoami()
+            self.assertTrue(seen_oauth["called"])
+            self.assertEqual(who["authMethod"], "oauth")
         finally:
             srv.shutdown()
             srv.server_close()

@@ -147,13 +147,56 @@ export interface DeleteResponse {
   deleted: boolean;
 }
 
+export type AuthMethod = 'token' | 'dynamic' | 'oauth';
+
+export interface AccessTokenResponse {
+  access_token: string;
+  token_type: 'Bearer' | string;
+  expires_in: number;
+  scope?: string;
+}
+
+export interface WhoamiResponse {
+  tokenId: string;
+  name: string;
+  scopes: string[];
+  mode: 'local' | 'server';
+  tool: string;
+  toolVersion: string | null;
+  authMethod: AuthMethod;
+  expiresAt: string | null;
+  accessTokenExpiresAt: string | null;
+}
+
 export interface CredentialsClientConfig {
   /** Optional base URL override (defaults to https://credentials.one). */
   baseUrl?: string;
-  /** Personal access token (`sf_pat_...`). */
-  token: string;
+  /** Personal access token (`sf_pat_...`). Optional only when `authMethod` is `'oauth'`. */
+  token?: string;
   /** Local-mode decryption key (`sf_kek_...`). Never sent to the server. */
   decryptionKey?: string;
+  /** Tool identifier sent in `X-Credentials-Tool` (defaults to `sdk-javascript`). */
+  tool?: string;
+  /** Optional shared request secret sent in `X-Credentials-Secret`. */
+  requestSecret?: string;
+  /** Optional client ID (`sf_cid_...`) for static-PAT verification or OAuth exchange. */
+  clientId?: string;
+  /** Optional client secret (`sf_cs_...`) for static-PAT verification or OAuth exchange. */
+  clientSecret?: string;
+  /** Authentication mode: `'token'` (default), `'dynamic'`, or `'oauth'`. */
+  authMethod?: AuthMethod;
+  /** Optional TTL in minutes when requesting dynamic access tokens. */
+  accessTokenTtlMinutes?: number;
+  /** Path to PEM private key for certificate request signing. */
+  certKeyFile?: string;
+  /** Path to PEM/DER leaf certificate (required when token uses CA certificate mode). */
+  certFile?: string;
+  /** Optional passphrase for encrypted certificate private key. */
+  certKeyPassphrase?: string;
+  /** Path to SSH private key (PEM or unencrypted OpenSSH Ed25519) for SSH request signing. */
+  sshKeyFile?: string;
+  /** Optional passphrase for PEM-encoded SSH private key. */
+  sshKeyPassphrase?: string;
   /** Request timeout in milliseconds (default: 30000). */
   timeoutMs?: number;
   /** Maximum automatic retries on 429/5xx transient responses (default: 1). */

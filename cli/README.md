@@ -53,7 +53,17 @@ export CREDENTIALS_TOKEN="sf_pat_..."
 export CREDENTIALS_KEY="sf_kek_..." # Local tokens only (never sent to server)
 ```
 
-No base URL is needed — the CLI connects to `https://credentials.one` by default.
+No base URL is needed — the CLI connects to `https://credentials.one` by default. Every CLI request sends `X-Credentials-Tool: cli/<version>`.
+
+### Additional Auth & Verification Env Vars / Flags
+
+All commands also support API token security policies via either CLI flags (`--auth-method`, `--request-secret`, `--client-id`, `--client-secret`, `--cert-key-file`, `--cert-file`, `--ssh-key-file`) or environment variables:
+
+- `CREDENTIALS_AUTH_METHOD`: `token` (default), `dynamic` (`sf_dat_...`), or `oauth` (`sf_oat_...`)
+- `CREDENTIALS_REQUEST_SECRET`: Shared request secret sent in `X-Credentials-Secret`
+- `CREDENTIALS_CLIENT_ID` / `CREDENTIALS_CLIENT_SECRET`: Client credentials (`sf_cid_...` / `sf_cs_...`)
+- `CREDENTIALS_CERT_KEY_FILE` / `CREDENTIALS_CERT_FILE`: PEM key (+ leaf cert for CA mode) for certificate request signing
+- `CREDENTIALS_SSH_KEY_FILE`: Private key (PEM or unencrypted OpenSSH Ed25519; convert encrypted OpenSSH keys to PEM) for SSH request signing
 
 **Windows PowerShell:**
 ```powershell
@@ -75,6 +85,7 @@ set CREDENTIALS_KEY=sf_kek_...
 ## Commands
 
 - `credentials doctor` — Verify connectivity and token mode
+- `credentials whoami` — Inspect the active token policy, effective auth method, and tool attribution (`GET /api/v1/auth/whoami`)
 - `credentials list [--search TEXT] [--limit N] [--cursor TOKEN] [--page-size N] [--no-decrypt] [--json]` — List items (single page or all pages)
 - `credentials find <query> [--json]` — Search items by title, URL, or username
 - `credentials get <id-or-title> [--field password|username|url|totp|notes|tags|type|folderId|isFavorite|all] [--no-decrypt] [--raw]` — Decrypt and print an item or field

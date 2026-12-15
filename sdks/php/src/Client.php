@@ -9,10 +9,22 @@ final class Client
     private string $apiRoot;
     private string $token;
     private ?string $decryptionKey;
+    private string $tool;
+    private ?string $requestSecret;
+    private ?string $clientId;
+    private ?string $clientSecret;
     /** @var array{vaultKey: string, privateKey: mixed, publicKey: mixed}|null */
     private ?array $cachedVault = null;
 
-    public function __construct(string $baseUrl, string $token, ?string $decryptionKey = null)
+    public function __construct(
+        string $baseUrl,
+        string $token,
+        ?string $decryptionKey = null,
+        string $tool = 'sdk-php',
+        ?string $requestSecret = null,
+        ?string $clientId = null,
+        ?string $clientSecret = null
+    )
     {
         $cleanToken = trim($token);
         if ($cleanToken === '') {
@@ -35,6 +47,10 @@ final class Client
             : (str_ends_with($trimmed, '/api') ? $trimmed . '/v1' : $trimmed . '/api/v1');
         $this->token = $cleanToken;
         $this->decryptionKey = $cleanKey;
+        $this->tool = trim($tool) !== '' ? trim($tool) : 'sdk-php';
+        $this->requestSecret = ($requestSecret !== null && trim($requestSecret) !== '') ? trim($requestSecret) : null;
+        $this->clientId = ($clientId !== null && trim($clientId) !== '') ? trim($clientId) : null;
+        $this->clientSecret = ($clientSecret !== null && trim($clientSecret) !== '') ? trim($clientSecret) : null;
     }
 
     public static function fromEnv(): self
@@ -42,7 +58,11 @@ final class Client
         $url = getenv('CREDENTIALS_URL') ?: (getenv('CREDENTIALS_BASE_URL') ?: 'https://credentials.one');
         $token = getenv('CREDENTIALS_TOKEN') ?: '';
         $key = getenv('CREDENTIALS_KEY') ?: null;
-        return new self($url, $token, $key);
+        $tool = getenv('CREDENTIALS_TOOL') ?: 'sdk-php';
+        $requestSecret = getenv('CREDENTIALS_REQUEST_SECRET') ?: null;
+        $clientId = getenv('CREDENTIALS_CLIENT_ID') ?: null;
+        $clientSecret = getenv('CREDENTIALS_CLIENT_SECRET') ?: null;
+        return new self($url, $token, $key, $tool, $requestSecret, $clientId, $clientSecret);
     }
 
     public static function forCredentialsOne(string $token, ?string $decryptionKey = null): self
@@ -153,7 +173,15 @@ final class Client
         $headers = [
             'Authorization: Bearer ' . $this->token,
             'Accept: application/json',
+            'X-Credentials-Tool: ' . $this->tool,
         ];
+        if ($this->requestSecret !== null) {
+            $headers[] = 'X-Credentials-Secret: ' . $this->requestSecret;
+        }
+        if ($this->clientId !== null && $this->clientSecret !== null) {
+            $headers[] = 'X-Client-Id: ' . $this->clientId;
+            $headers[] = 'X-Client-Secret: ' . $this->clientSecret;
+        }
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
             curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));

@@ -1,3 +1,11 @@
+import crypto from 'node:crypto';
+import {
+  DEFAULT_TOOL_ID,
+  SDK_VERSION,
+  buildAuthHeaders,
+  extractLeafCertDerBase64,
+  loadPrivateKeyFromFile,
+} from './auth.js';
 import {
   API_TOKEN_LOCAL_KEY_PREFIX,
   API_TOKEN_PREFIX,
@@ -17,6 +25,8 @@ import {
   ValidationError,
 } from './errors.js';
 import {
+  AccessTokenResponse,
+  AuthMethod,
   CreateItemInput,
   CredentialsClientConfig,
   DecryptedVaultItem,
@@ -29,6 +39,7 @@ import {
   LocalKeysBundle,
   RawVaultItem,
   UpdateItemInput,
+  WhoamiResponse,
 } from './types.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,23 +60,49 @@ export class CredentialsClient {
   public readonly apiRoot: string;
   private readonly token: string;
   private readonly decryptionKey?: string;
+  private readonly tool: string;
+  private readonly requestSecret?: string;
+  private readonly clientId?: string;
+  private readonly clientSecret?: string;
+  private readonly authMethod: AuthMethod;
+  private readonly accessTokenTtlMinutes?: number;
+  private readonly certPrivateKey?: crypto.KeyObject;
+  private readonly certLeafDerBase64?: string;
+  private readonly sshPrivateKey?: crypto.KeyObject;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
   private readonly fetchFn: typeof fetch;
   private cachedVaultKeys: UnwrappedVaultKeys | null = null;
+  private cachedAccessToken: string | null = null;
+  private cachedAccessTokenExpiresAtMs = 0;
 
   constructor(config: CredentialsClientConfig) {
-    const token = (config.token || '').trim();
-    if (!token) {
-      throw new AuthenticationError('API token (sf_pat_...) is required.');
+    const authMethod: AuthMethod = (config.authMethod || 'token') as AuthMethod;
+    if (authMethod !== 'token' && authMethod !== 'dynamic' && authMethod !== 'oauth') {
+      throw new ValidationError(`Unsupported authMethod: ${String(config.authMethod)}. Use 'token', 'dynamic', or 'oauth'.`);
     }
+
+    const token = (config.token || '').trim();
     if (token.startsWith(API_TOKEN_LOCAL_KEY_PREFIX)) {
       throw new AuthenticationError(
         'Refusing to send decryption key (sf_kek_...) as bearer token. Pass sf_pat_... as token and sf_kek_... as decryptionKey.'
       );
     }
-    if (!token.startsWith(API_TOKEN_PREFIX)) {
+    if (authMethod !== 'oauth') {
+      if (!token) {
+        throw new AuthenticationError('API token (sf_pat_...) is required.');
+      }
+      if (!token.startsWith(API_TOKEN_PREFIX)) {
+        throw new AuthenticationError(`API token must start with ${API_TOKEN_PREFIX}.`);
+      }
+    } else if (token && !token.startsWith(API_TOKEN_PREFIX)) {
       throw new AuthenticationError(`API token must start with ${API_TOKEN_PREFIX}.`);
+    }
+
+    const clientId = config.clientId?.trim() || undefined;
+    const clientSecret = config.clientSecret?.trim() || undefined;
+    if (authMethod === 'oauth' && (!clientId || !clientSecret)) {
+      throw new AuthenticationError('OAuth authMethod requires both clientId and clientSecret.');
     }
 
     const decryptionKey = config.decryptionKey?.trim() || undefined;
@@ -76,6 +113,21 @@ export class CredentialsClient {
     this.apiRoot = normalizeApiRoot(config.baseUrl);
     this.token = token;
     this.decryptionKey = decryptionKey;
+    this.tool = (config.tool || DEFAULT_TOOL_ID).trim() || DEFAULT_TOOL_ID;
+    this.requestSecret = config.requestSecret?.trim() || undefined;
+    this.clientId = clientId;
+    this.clientSecret = clientSecret;
+    this.authMethod = authMethod;
+    this.accessTokenTtlMinutes = config.accessTokenTtlMinutes;
+    this.certPrivateKey = config.certKeyFile
+      ? loadPrivateKeyFromFile(config.certKeyFile, config.certKeyPassphrase)
+      : undefined;
+    this.certLeafDerBase64 = config.certFile
+      ? extractLeafCertDerBase64(config.certFile)
+      : undefined;
+    this.sshPrivateKey = config.sshKeyFile
+      ? loadPrivateKeyFromFile(config.sshKeyFile, config.sshKeyPassphrase)
+      : undefined;
     this.timeoutMs = config.timeoutMs ?? 30_000;
     this.maxRetries = Math.max(0, config.maxRetries ?? 1);
     this.fetchFn = config.fetchFn ?? globalThis.fetch;
@@ -90,12 +142,40 @@ export class CredentialsClient {
    * - `CREDENTIALS_TOKEN` (`sf_pat_...`)
    * - `CREDENTIALS_KEY` (`sf_kek_...`, optional for server-mode tokens)
    * - `CREDENTIALS_URL` (optional override; defaults to `https://credentials.one`)
+   * - `CREDENTIALS_REQUEST_SECRET`, `CREDENTIALS_CLIENT_ID`, `CREDENTIALS_CLIENT_SECRET`
+   * - `CREDENTIALS_AUTH_METHOD` (`token` | `dynamic` | `oauth`)
+   * - `CREDENTIALS_CERT_KEY_FILE`, `CREDENTIALS_CERT_FILE`, `CREDENTIALS_CERT_KEY_PASSPHRASE`
+   * - `CREDENTIALS_SSH_KEY_FILE`, `CREDENTIALS_SSH_KEY_PASSPHRASE`
    */
-  static fromEnv(env: Record<string, string | undefined> = process.env): CredentialsClient {
-    const baseUrl = env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || 'https://credentials.one';
-    const token = env.CREDENTIALS_TOKEN || '';
-    const decryptionKey = env.CREDENTIALS_KEY || undefined;
-    return new CredentialsClient({ baseUrl, token, decryptionKey });
+  static fromEnv(
+    env: Record<string, string | undefined> = process.env,
+    overrides: Partial<CredentialsClientConfig> = {}
+  ): CredentialsClient {
+    const baseUrl = overrides.baseUrl || env.CREDENTIALS_URL || env.CREDENTIALS_BASE_URL || 'https://credentials.one';
+    const token = overrides.token ?? env.CREDENTIALS_TOKEN ?? '';
+    const decryptionKey = overrides.decryptionKey ?? (env.CREDENTIALS_KEY || undefined);
+    const rawAuth = (overrides.authMethod || env.CREDENTIALS_AUTH_METHOD || 'token').trim().toLowerCase();
+    const authMethod: AuthMethod = rawAuth === 'oauth' || rawAuth === 'dynamic' ? rawAuth : 'token';
+    const ttlEnv = env.CREDENTIALS_ACCESS_TOKEN_TTL ? Number(env.CREDENTIALS_ACCESS_TOKEN_TTL) : undefined;
+    return new CredentialsClient({
+      baseUrl,
+      token,
+      decryptionKey,
+      tool: overrides.tool,
+      requestSecret: overrides.requestSecret ?? (env.CREDENTIALS_REQUEST_SECRET || undefined),
+      clientId: overrides.clientId ?? (env.CREDENTIALS_CLIENT_ID || undefined),
+      clientSecret: overrides.clientSecret ?? (env.CREDENTIALS_CLIENT_SECRET || undefined),
+      authMethod,
+      accessTokenTtlMinutes: overrides.accessTokenTtlMinutes ?? (Number.isFinite(ttlEnv) ? ttlEnv : undefined),
+      certKeyFile: overrides.certKeyFile ?? (env.CREDENTIALS_CERT_KEY_FILE || undefined),
+      certFile: overrides.certFile ?? (env.CREDENTIALS_CERT_FILE || undefined),
+      certKeyPassphrase: overrides.certKeyPassphrase ?? (env.CREDENTIALS_CERT_KEY_PASSPHRASE || undefined),
+      sshKeyFile: overrides.sshKeyFile ?? (env.CREDENTIALS_SSH_KEY_FILE || undefined),
+      sshKeyPassphrase: overrides.sshKeyPassphrase ?? (env.CREDENTIALS_SSH_KEY_PASSPHRASE || undefined),
+      timeoutMs: overrides.timeoutMs,
+      maxRetries: overrides.maxRetries,
+      fetchFn: overrides.fetchFn,
+    });
   }
 
   /** Returns true when a local-mode `sf_kek_...` decryption key is configured. */
@@ -103,9 +183,11 @@ export class CredentialsClient {
     return Boolean(this.decryptionKey);
   }
 
-  /** Clears cached unwrapped vault keys from process memory. */
+  /** Clears cached unwrapped vault keys and any cached short-lived access token. */
   clearCache(): void {
     this.cachedVaultKeys = null;
+    this.cachedAccessToken = null;
+    this.cachedAccessTokenExpiresAtMs = 0;
   }
 
   private ensureVaultKeys(bundle?: LocalKeysBundle): UnwrappedVaultKeys {
@@ -122,8 +204,124 @@ export class CredentialsClient {
     return this.cachedVaultKeys;
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  /** Explicitly exchanges client credentials or static PAT for a short-lived token. */
+  async exchangeToken(options?: { scopes?: string[]; ttlMinutes?: number }): Promise<AccessTokenResponse> {
+    if (this.authMethod === 'oauth') {
+      if (!this.clientId || !this.clientSecret) {
+        throw new AuthenticationError('OAuth token exchange requires clientId and clientSecret.');
+      }
+      const form = new URLSearchParams({ grant_type: 'client_credentials' });
+      if (options?.scopes?.length) {
+        form.set('scope', options.scopes.join(' '));
+      }
+      const rawBody = form.toString();
+      const url = `${this.apiRoot}/oauth/token`;
+      const headers = buildAuthHeaders({
+        method: 'POST',
+        url,
+        rawBody,
+        tool: this.tool,
+        toolVersion: SDK_VERSION,
+        requestSecret: this.requestSecret,
+        bindingValue: this.clientId,
+        certPrivateKey: this.certPrivateKey,
+        certLeafDerBase64: this.certLeafDerBase64,
+        sshPrivateKey: this.sshPrivateKey,
+      });
+      headers.Authorization = `Basic ${Buffer.from(`${this.clientId}:${this.clientSecret}`, 'utf8').toString('base64')}`;
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+
+      const data = await this.sendRaw<AccessTokenResponse>('POST', '/oauth/token', url, headers, rawBody, false);
+      this.cachedAccessToken = data.access_token;
+      this.cachedAccessTokenExpiresAtMs = Date.now() + Math.max(1, Number(data.expires_in) || 60) * 1000;
+      return data;
+    }
+
+    const payload: Record<string, unknown> = {};
+    if (options?.scopes?.length) payload.scopes = options.scopes;
+    const ttl = options?.ttlMinutes ?? this.accessTokenTtlMinutes;
+    if (ttl !== undefined) payload.ttlMinutes = ttl;
+    const rawBody = JSON.stringify(payload);
+    const url = `${this.apiRoot}/auth/token`;
+    const headers = buildAuthHeaders({
+      method: 'POST',
+      url,
+      rawBody,
+      bearerToken: this.token,
+      tool: this.tool,
+      toolVersion: SDK_VERSION,
+      requestSecret: this.requestSecret,
+      clientId: this.clientId,
+      clientSecret: this.clientSecret,
+      includeClientCredentials: true,
+      bindingValue: this.token,
+      certPrivateKey: this.certPrivateKey,
+      certLeafDerBase64: this.certLeafDerBase64,
+      sshPrivateKey: this.sshPrivateKey,
+    });
+    headers['Content-Type'] = 'application/json';
+
+    const data = await this.sendRaw<AccessTokenResponse>('POST', '/auth/token', url, headers, rawBody, false);
+    this.cachedAccessToken = data.access_token;
+    this.cachedAccessTokenExpiresAtMs = Date.now() + Math.max(1, Number(data.expires_in) || 60) * 1000;
+    return data;
+  }
+
+  private async resolveBearerToken(): Promise<{ bearer: string; isStaticPat: boolean }> {
+    if (this.authMethod === 'token') {
+      return { bearer: this.token, isStaticPat: true };
+    }
+    if (this.cachedAccessToken && Date.now() < this.cachedAccessTokenExpiresAtMs - 30_000) {
+      return { bearer: this.cachedAccessToken, isStaticPat: false };
+    }
+    const issued = await this.exchangeToken();
+    return { bearer: issued.access_token, isStaticPat: false };
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown, retried401 = false): Promise<T> {
     const url = `${this.apiRoot}${path}`;
+    const rawBody = body !== undefined ? JSON.stringify(body) : undefined;
+    const { bearer, isStaticPat } = await this.resolveBearerToken();
+    const headers = buildAuthHeaders({
+      method,
+      url,
+      rawBody: rawBody ?? '',
+      bearerToken: bearer,
+      tool: this.tool,
+      toolVersion: SDK_VERSION,
+      requestSecret: this.requestSecret,
+      clientId: this.clientId,
+      clientSecret: this.clientSecret,
+      includeClientCredentials: isStaticPat,
+      bindingValue: bearer,
+      certPrivateKey: this.certPrivateKey,
+      certLeafDerBase64: this.certLeafDerBase64,
+      sshPrivateKey: this.sshPrivateKey,
+    });
+    if (rawBody !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    try {
+      return await this.sendRaw<T>(method, path, url, headers, rawBody, true);
+    } catch (err) {
+      if (err instanceof AuthenticationError && this.authMethod !== 'token' && !retried401) {
+        this.cachedAccessToken = null;
+        this.cachedAccessTokenExpiresAtMs = 0;
+        return this.request<T>(method, path, body, true);
+      }
+      throw err;
+    }
+  }
+
+  private async sendRaw<T>(
+    method: string,
+    path: string,
+    url: string,
+    headers: Record<string, string>,
+    rawBody: string | undefined,
+    allowRetry: boolean
+  ): Promise<T> {
     let attempt = 0;
 
     while (true) {
@@ -131,18 +329,13 @@ export class CredentialsClient {
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
       try {
-        const headers: Record<string, string> = {
-          Authorization: `Bearer ${this.token}`,
-          Accept: 'application/json',
-        };
         const init: RequestInit = {
           method,
           headers,
           signal: controller.signal,
         };
-        if (body !== undefined) {
-          headers['Content-Type'] = 'application/json';
-          init.body = JSON.stringify(body);
+        if (rawBody !== undefined) {
+          init.body = rawBody;
         }
 
         const res = await this.fetchFn(url, init);
@@ -160,8 +353,8 @@ export class CredentialsClient {
           return parsed as T;
         }
 
-        const message = parsed?.error || parsed?.message || `HTTP ${res.status}`;
-        if ((res.status === 429 || res.status >= 500) && attempt < this.maxRetries) {
+        const message = parsed?.error_description || parsed?.error || parsed?.message || `HTTP ${res.status}`;
+        if (allowRetry && (res.status === 429 || res.status >= 500) && attempt < this.maxRetries) {
           const retryAfter = Number(res.headers.get('retry-after') || '0');
           const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 10_000) : 500 * (attempt + 1);
           attempt++;
@@ -461,5 +654,10 @@ export class CredentialsClient {
   async generate(options: GenerateRequest = { type: 'password' }): Promise<GenerateResponse> {
     const body = options.type ? options : { type: 'password' as const, ...options };
     return this.request<GenerateResponse>('POST', '/generate', body);
+  }
+
+  /** Returns metadata about the authenticated token and detected tool via GET /api/v1/auth/whoami. */
+  async whoami(): Promise<WhoamiResponse> {
+    return this.request<WhoamiResponse>('GET', '/auth/whoami');
   }
 }

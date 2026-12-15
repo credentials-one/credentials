@@ -16,7 +16,7 @@ The published npm package is `@credentials-one/mcp-server`. Configure an MCP-com
   "mcpServers": {
     "credentials-one": {
       "command": "npx",
-      "args": ["--yes", "@credentials-one/mcp-server@1.0.9"],
+      "args": ["--yes", "@credentials-one/mcp-server@1.2.0"],
       "env": {
         "CREDENTIALS_TOKEN": "sf_pat_REPLACE_ME",
         "CREDENTIALS_KEY": "sf_kek_REPLACE_ME",
@@ -45,10 +45,19 @@ Set these environment variables in the MCP client's server configuration:
 
 | Variable | Required | Example |
 | --- | --- | --- |
-| `CREDENTIALS_TOKEN` | Yes | `sf_pat_…` |
+| `CREDENTIALS_TOKEN` | Yes (unless `oauth`) | `sf_pat_…` |
 | `CREDENTIALS_KEY` | Local mode only | `sf_kek_…` |
 | `CREDENTIALS_MCP_ALLOWED_ITEM_IDS` | Yes | comma-separated UUIDs |
 | `CREDENTIALS_MCP_ALLOWED_FIELDS` | Yes | `username,password` |
+| `CREDENTIALS_AUTH_METHOD` | No | `token` (default), `dynamic`, or `oauth` |
+| `CREDENTIALS_REQUEST_SECRET` | No | `sf_rs_…` (or custom shared secret) |
+| `CREDENTIALS_CLIENT_ID` | No / `oauth` | `sf_cid_…` |
+| `CREDENTIALS_CLIENT_SECRET` | No / `oauth` | `sf_cs_…` |
+| `CREDENTIALS_CERT_KEY_FILE` | No | Path to PEM key for certificate request signing |
+| `CREDENTIALS_CERT_FILE` | No | Path to leaf certificate PEM (for CA mode) |
+| `CREDENTIALS_SSH_KEY_FILE` | No | Path to private key (PEM or unencrypted OpenSSH Ed25519; convert encrypted OpenSSH keys to PEM) |
+
+Every upstream call from this MCP server sends `X-Credentials-Tool: mcp-server/<version>` so tokens assigned to `mcp-server` succeed and audit logs record MCP usage separately.
 
 From the repository root, install the monorepo dependencies and build the JavaScript SDK package first. Its compiled crypto helpers are used for Local-mode decryption. Then install the MCP dependencies from this directory, disabling parent workspace linking so npm packages the local SDK dependency (including on Windows):
 

@@ -28,7 +28,7 @@ terraform {
   required_providers {
     credentials-one = {
       source  = "credentials-one/credentials-one"
-      version = "~> 1.1.0"
+      version = "~> 1.2.0"
     }
   }
 }

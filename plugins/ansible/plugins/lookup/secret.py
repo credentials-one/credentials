@@ -35,6 +35,33 @@ options:
   decryption_key:
     description: Local decryption key sf_kek_... (falls back to CREDENTIALS_KEY). Never transmitted.
     type: str
+  request_secret:
+    description: Optional shared request secret sent via X-Credentials-Secret (falls back to CREDENTIALS_REQUEST_SECRET).
+    type: str
+  client_id:
+    description: Optional client ID (falls back to CREDENTIALS_CLIENT_ID).
+    type: str
+  client_secret:
+    description: Optional client secret (falls back to CREDENTIALS_CLIENT_SECRET).
+    type: str
+  auth_method:
+    description: Authentication method (token, dynamic, or oauth; falls back to CREDENTIALS_AUTH_METHOD).
+    type: str
+  cert_key_file:
+    description: Path to PEM private key for certificate request signing (falls back to CREDENTIALS_CERT_KEY_FILE).
+    type: str
+  cert_file:
+    description: Path to PEM/DER leaf certificate for CA mode (falls back to CREDENTIALS_CERT_FILE).
+    type: str
+  cert_key_passphrase:
+    description: Passphrase for encrypted certificate private key (falls back to CREDENTIALS_CERT_KEY_PASSPHRASE).
+    type: str
+  ssh_key_file:
+    description: Path to SSH private key for SSH request signing (falls back to CREDENTIALS_SSH_KEY_FILE).
+    type: str
+  ssh_key_passphrase:
+    description: Passphrase for encrypted SSH private key (falls back to CREDENTIALS_SSH_KEY_PASSPHRASE).
+    type: str
 """
 
 EXAMPLES = r"""
@@ -55,10 +82,12 @@ _raw:
   type: list
 """
 
-import os
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.credentials_one.vault.plugins.module_utils.credentials_client import UUID_RE, VaultClient
+from ansible_collections.credentials_one.vault.plugins.module_utils.credentials_client import (
+    UUID_RE,
+    client_from_options,
+)
 
 META_FIELDS = {"id", "folderId", "collectionId", "isFavorite", "createdAt", "updatedAt"}
 
@@ -66,15 +95,12 @@ META_FIELDS = {"id", "folderId", "collectionId", "isFavorite", "createdAt", "upd
 class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         self.set_options(var_options=variables, direct=kwargs)
-        base_url = self.get_option("base_url") or os.environ.get("CREDENTIALS_URL") or os.environ.get("CREDENTIALS_BASE_URL") or "https://credentials.one"
-        token = self.get_option("token") or os.environ.get("CREDENTIALS_TOKEN") or ""
-        dek = self.get_option("decryption_key") or os.environ.get("CREDENTIALS_KEY")
         field = self.get_option("field") or "password"
         password_only = bool(self.get_option("password_only"))
         decrypt = True if self.get_option("decrypt") is None else bool(self.get_option("decrypt"))
 
         try:
-            client = VaultClient(base_url=base_url, token=token, decryption_key=dek)
+            client = client_from_options(self.get_option)
             results = []
             for term in terms:
                 ref = str(term)

@@ -236,7 +236,7 @@ func syncSecret(ctx context.Context, k8s *k8sClient, vault *credentials.Client, 
 }
 
 func main() {
-	vault, err := credentials.NewClientFromEnv()
+	vault, err := credentials.NewClientFromEnvForTool("kubernetes")
 	if err != nil {
 		log.Fatalf("vault client init failed: %v", err)
 	}

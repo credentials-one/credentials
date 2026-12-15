@@ -14,7 +14,7 @@ module PuppetX
       LOCAL_KEK_INFO = 'credentials-api-token-kek-v2'
       SERVER_KEK_INFO = 'credentials-api-token-v1'
 
-      def initialize(token:, base_url: 'https://credentials.one', decryption_key: nil)
+      def initialize(token:, base_url: 'https://credentials.one', decryption_key: nil, request_secret: nil, client_id: nil, client_secret: nil)
         raise ArgumentError, 'API token (sf_pat_...) is required' if token.to_s.strip.empty?
         raise ArgumentError, 'Refusing to send sf_kek_... as bearer token' if token.start_with?('sf_kek_')
         raise ArgumentError, 'API token must start with sf_pat_' unless token.start_with?('sf_pat_')
@@ -25,6 +25,12 @@ module PuppetX
         @token = token.strip
         @dek = decryption_key.to_s.strip
         @dek = nil if @dek.empty?
+        @request_secret = (request_secret || ENV['CREDENTIALS_REQUEST_SECRET']).to_s.strip
+        @request_secret = nil if @request_secret.empty?
+        @client_id = (client_id || ENV['CREDENTIALS_CLIENT_ID']).to_s.strip
+        @client_id = nil if @client_id.empty?
+        @client_secret = (client_secret || ENV['CREDENTIALS_CLIENT_SECRET']).to_s.strip
+        @client_secret = nil if @client_secret.empty?
         @vault = nil
       end
 
@@ -128,6 +134,12 @@ module PuppetX
         req = Net::HTTP::Get.new(uri.request_uri)
         req['Authorization'] = "Bearer #{@token}"
         req['Accept'] = 'application/json'
+        req['X-Credentials-Tool'] = 'puppet'
+        req['X-Credentials-Secret'] = @request_secret if @request_secret
+        if @client_id && @client_secret
+          req['X-Client-Id'] = @client_id
+          req['X-Client-Secret'] = @client_secret
+        end
         resp = http.request(req)
         raise "Credentials.one API HTTP #{resp.code}: #{resp.body}" unless resp.code.to_i.between?(200, 299)
 
