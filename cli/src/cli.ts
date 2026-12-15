@@ -5,7 +5,10 @@ import {
   DecryptedVaultItem,
   GeneratorPreset,
   PassphraseSeparator,
+  PasswordGeneratorOptions,
 } from '@credentials-one/sdk';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CliIo {
   stdout: (text: string) => void;
@@ -45,11 +48,13 @@ Usage:
 
 Commands:
   doctor                        Verify URL, token format, and API connectivity
-  list                          List accessible vault items
-  get <id-or-title>             Fetch an item or specific field (password, username, url, totp, notes)
-  create                        Create a new vault item
-  update <id-or-title>          Update fields on an existing vault item
-  rotate <id-or-title>          Generate (or set) a new password on an existing item
+  list                          List accessible vault items (--limit, --cursor, --page-size, --search, --no-decrypt)
+  find <query>                  Find items whose title, URL, or username matches query
+  get <id-or-title>             Fetch an item or specific field (--field, --raw, --no-decrypt)
+  password <id-or-title>        Read an item's password directly via /items/:id/password (read:password scope)
+  create                        Create a new vault item (--title, --type, --username, --password|--generate, --url, --notes, --totp, --tags, --favorite, --folder-id)
+  update <id-or-title>          Update fields or metadata on an existing vault item (--title, --type, --username, --password, --url, --notes, --totp, --tags, --favorite, --folder-id, --field k=v)
+  rotate <id-or-title>          Generate (or set via --password) a new password on an existing item (alias: set-password)
   delete <id-or-title>          Move an item to trash
   generate                      Generate passwords or passphrases via /api/v1/generate
   export                        Export secrets as env, sh, powershell, cmd, json, k8s-secret, or docker-env
@@ -150,10 +155,61 @@ function createClient(flags: ParsedArgs['flags'], env: Record<string, string | u
 
 function getField(item: DecryptedVaultItem, field: string): string {
   if (field === 'id') return item.id;
+  if (field === 'folderId') return item.folderId ?? '';
+  if (field === 'collectionId') return item.collectionId ?? '';
+  if (field === 'isFavorite') return String(item.isFavorite);
+  if (field === 'createdAt') return item.createdAt ?? '';
+  if (field === 'updatedAt') return item.updatedAt ?? '';
   const val = item.data?.[field];
   if (val === undefined || val === null) return '';
   if (typeof val === 'string') return val;
   return JSON.stringify(val);
+}
+
+function buildPasswordOptions(flags: ParsedArgs['flags']): PasswordGeneratorOptions | undefined {
+  const opts: PasswordGeneratorOptions = {};
+  let hasAny = false;
+  if (strFlag(flags, 'length')) {
+    opts.length = Number(strFlag(flags, 'length'));
+    hasAny = true;
+  }
+  if (flags.upper !== undefined) {
+    opts.upper = boolFlag(flags, 'upper');
+    hasAny = true;
+  }
+  if (flags.lower !== undefined) {
+    opts.lower = boolFlag(flags, 'lower');
+    hasAny = true;
+  }
+  if (flags.digits !== undefined) {
+    opts.digits = boolFlag(flags, 'digits');
+    hasAny = true;
+  }
+  if (flags.symbols !== undefined) {
+    opts.symbols = boolFlag(flags, 'symbols');
+    hasAny = true;
+  }
+  if (flags['avoid-ambiguous'] !== undefined) {
+    opts.avoidAmbiguous = boolFlag(flags, 'avoid-ambiguous');
+    hasAny = true;
+  }
+  if (strFlag(flags, 'exclude-chars') !== undefined) {
+    opts.excludeChars = strFlag(flags, 'exclude-chars');
+    hasAny = true;
+  }
+  if (strFlag(flags, 'min-digits')) {
+    opts.minDigits = Number(strFlag(flags, 'min-digits'));
+    hasAny = true;
+  }
+  if (strFlag(flags, 'min-symbols')) {
+    opts.minSymbols = Number(strFlag(flags, 'min-symbols'));
+    hasAny = true;
+  }
+  if (strFlag(flags, 'custom-symbols') !== undefined) {
+    opts.customSymbols = strFlag(flags, 'custom-symbols');
+    hasAny = true;
+  }
+  return hasAny ? opts : undefined;
 }
 
 export async function runCli(argv: string[], io: CliIo = {
@@ -198,16 +254,42 @@ export async function runCli(argv: string[], io: CliIo = {
 
       case 'list': {
         const limitStr = strFlag(flags, 'limit');
+        const cursor = strFlag(flags, 'cursor');
+        const pageSizeStr = strFlag(flags, 'page-size');
         const search = strFlag(flags, 'search');
+        const decrypt = flags['no-decrypt'] ? false : true;
         let items: DecryptedVaultItem[];
+        let nextCursor: string | null | undefined;
         if (search) {
           items = await client.findItems(search);
-        } else if (limitStr) {
-          const page = await client.listItems({ limit: Number(limitStr) });
+        } else if (limitStr || cursor) {
+          const page = await client.listItems({
+            limit: limitStr ? Number(limitStr) : undefined,
+            cursor,
+            decrypt,
+          });
           items = page.items;
+          nextCursor = page.nextCursor;
         } else {
-          items = await client.listAllItems();
+          items = await client.listAllItems(pageSizeStr ? Number(pageSizeStr) : 200, decrypt);
         }
+        if (jsonOut) {
+          const payload: Record<string, unknown> = { items };
+          if (nextCursor !== undefined) payload.nextCursor = nextCursor;
+          io.stdout(JSON.stringify(payload, null, 2));
+        } else {
+          for (const item of items) {
+            const title = item.data?.title || '(encrypted / untitled)';
+            const user = item.data?.username ? ` (${item.data.username})` : '';
+            io.stdout(`${item.id}\t${title}${user}`);
+          }
+        }
+        return 0;
+      }
+
+      case 'find': {
+        const query = positional.slice(1).join(' ');
+        const items = await client.findItems(query);
         if (jsonOut) {
           io.stdout(JSON.stringify({ items }, null, 2));
         } else {
@@ -223,14 +305,17 @@ export async function runCli(argv: string[], io: CliIo = {
       case 'get': {
         const target = positional[1];
         if (!target) {
-          io.stderr('Usage: credentials get <id-or-title> [--field password|username|url|totp|notes|all]');
+          io.stderr('Usage: credentials get <id-or-title> [--field password|username|url|totp|notes|tags|type|folderId|isFavorite|all] [--no-decrypt]');
           return 2;
         }
         const field = strFlag(flags, 'field') || 'all';
-        const item = await client.resolveItem(target);
+        const decrypt = flags['no-decrypt'] ? false : true;
+        const item = UUID_RE.test(target) && !decrypt
+          ? await client.getItem(target, false)
+          : await client.resolveItem(target);
 
         let password = typeof item.data?.password === 'string' ? item.data.password : undefined;
-        if ((field === 'password' || field === 'all') && password === undefined) {
+        if (decrypt && (field === 'password' || field === 'all') && password === undefined) {
           const pw = await client.getItemPassword(item.id);
           if (pw.data) item.data = pw.data;
           if (pw.password !== null) password = pw.password;
@@ -254,10 +339,27 @@ export async function runCli(argv: string[], io: CliIo = {
         return 0;
       }
 
+      case 'password':
+      case 'get-password': {
+        const target = positional[1];
+        if (!target) {
+          io.stderr('Usage: credentials password <id-or-title>');
+          return 2;
+        }
+        const itemId = UUID_RE.test(target) ? target : (await client.resolveItem(target)).id;
+        const pw = await client.getItemPassword(itemId);
+        if (jsonOut) {
+          io.stdout(JSON.stringify({ id: itemId, password: pw.password ?? null }, null, 2));
+        } else {
+          io.stdout(pw.password ?? '');
+        }
+        return 0;
+      }
+
       case 'create': {
         const title = strFlag(flags, 'title');
         if (!title) {
-          io.stderr('Usage: credentials create --title <TITLE> [--username ...] [--password ...|--generate]');
+          io.stderr('Usage: credentials create --title <TITLE> [--type login] [--username ...] [--password ...|--generate] [--url ...] [--notes ...] [--totp ...] [--tags a,b] [--favorite] [--folder-id UUID]');
           return 2;
         }
         let password = strFlag(flags, 'password');
@@ -265,11 +367,12 @@ export async function runCli(argv: string[], io: CliIo = {
           const gen = await client.generate({
             type: 'password',
             preset: (strFlag(flags, 'preset') as GeneratorPreset | undefined) || 'strong',
-            options: strFlag(flags, 'length') ? { length: Number(strFlag(flags, 'length')) } : undefined,
+            options: buildPasswordOptions(flags),
           });
           password = gen.results[0].value;
         }
         const tagsRaw = strFlag(flags, 'tags');
+        const folderId = strFlag(flags, 'folder-id');
         const created = await client.createItem({
           type: (strFlag(flags, 'type') as 'login' | 'note' | 'card' | 'identity' | 'totp' | undefined) || 'login',
           title,
@@ -280,6 +383,7 @@ export async function runCli(argv: string[], io: CliIo = {
           totp: strFlag(flags, 'totp'),
           tags: tagsRaw ? tagsRaw.split(',').map((t) => t.trim()).filter(Boolean) : undefined,
           isFavorite: flags.favorite !== undefined ? boolFlag(flags, 'favorite') : undefined,
+          folderId: folderId !== undefined ? (folderId === '' ? null : folderId) : undefined,
         });
         if (jsonOut) {
           io.stdout(JSON.stringify(created, null, 2));
@@ -292,16 +396,32 @@ export async function runCli(argv: string[], io: CliIo = {
       case 'update': {
         const target = positional[1];
         if (!target) {
-          io.stderr('Usage: credentials update <id-or-title> [--title ...] [--username ...] [--password ...]');
+          io.stderr('Usage: credentials update <id-or-title> [--title ...] [--type ...] [--username ...] [--password ...] [--url ...] [--notes ...] [--totp ...] [--tags a,b] [--favorite] [--folder-id UUID] [--field k=v]');
           return 2;
         }
         const item = await client.resolveItem(target);
         const patch: Record<string, unknown> = {};
-        for (const key of ['title', 'username', 'password', 'url', 'notes', 'totp']) {
+        for (const key of ['type', 'title', 'username', 'password', 'url', 'notes', 'totp']) {
           const val = strFlag(flags, key);
           if (val !== undefined) patch[key] = val;
         }
+        const tagsRaw = strFlag(flags, 'tags');
+        if (tagsRaw !== undefined) {
+          patch.tags = tagsRaw.split(',').map((t) => t.trim()).filter(Boolean);
+        }
         if (flags.favorite !== undefined) patch.isFavorite = boolFlag(flags, 'favorite');
+        if (flags['folder-id'] !== undefined) {
+          const folderVal = strFlag(flags, 'folder-id') ?? '';
+          patch.folderId = folderVal === '' ? null : folderVal;
+        }
+        for (const entry of listFlag(flags, 'field')) {
+          const eq = entry.indexOf('=');
+          if (eq <= 0) {
+            io.stderr(`Invalid --field "${entry}". Expected key=value.`);
+            return 2;
+          }
+          patch[entry.slice(0, eq)] = entry.slice(eq + 1);
+        }
         const updated = await client.updateItem(item.id, patch);
         if (jsonOut) {
           io.stdout(JSON.stringify(updated, null, 2));
@@ -311,23 +431,36 @@ export async function runCli(argv: string[], io: CliIo = {
         return 0;
       }
 
-      case 'rotate': {
+      case 'rotate':
+      case 'set-password': {
         const target = positional[1];
         if (!target) {
-          io.stderr('Usage: credentials rotate <id-or-title> [--password ...] [--length N] [--preset strong]');
+          io.stderr('Usage: credentials rotate <id-or-title> [--password ...] [--type password|passphrase] [--length N] [--preset strong]');
           return 2;
         }
-        const item = await client.resolveItem(target);
+        const itemId = UUID_RE.test(target) ? target : (await client.resolveItem(target)).id;
         let nextPassword = strFlag(flags, 'password');
         if (!nextPassword) {
-          const gen = await client.generate({
-            type: 'password',
-            preset: (strFlag(flags, 'preset') as GeneratorPreset | undefined) || 'strong',
-            options: strFlag(flags, 'length') ? { length: Number(strFlag(flags, 'length')) } : undefined,
-          });
+          const genType = strFlag(flags, 'type') === 'passphrase' ? 'passphrase' : 'password';
+          const gen =
+            genType === 'passphrase'
+              ? await client.generate({
+                  type: 'passphrase',
+                  options: {
+                    words: strFlag(flags, 'words') ? Number(strFlag(flags, 'words')) : undefined,
+                    separator: strFlag(flags, 'separator') as PassphraseSeparator | undefined,
+                    capitalize: flags.capitalize !== undefined ? boolFlag(flags, 'capitalize') : undefined,
+                    includeNumber: flags['include-number'] !== undefined ? boolFlag(flags, 'include-number') : undefined,
+                  },
+                })
+              : await client.generate({
+                  type: 'password',
+                  preset: (strFlag(flags, 'preset') as GeneratorPreset | undefined) || 'strong',
+                  options: buildPasswordOptions(flags),
+                });
           nextPassword = gen.results[0].value;
         }
-        const updated = await client.updateItemPassword(item.id, nextPassword);
+        const updated = await client.updateItemPassword(itemId, nextPassword);
         if (jsonOut) {
           io.stdout(JSON.stringify({ id: updated.id, rotated: true, updatedAt: updated.updatedAt }, null, 2));
         } else {
@@ -342,8 +475,8 @@ export async function runCli(argv: string[], io: CliIo = {
           io.stderr('Usage: credentials delete <id-or-title>');
           return 2;
         }
-        const item = await client.resolveItem(target);
-        const res = await client.deleteItem(item.id);
+        const itemId = UUID_RE.test(target) ? target : (await client.resolveItem(target)).id;
+        const res = await client.deleteItem(itemId);
         if (jsonOut) {
           io.stdout(JSON.stringify(res, null, 2));
         } else {
@@ -371,7 +504,7 @@ export async function runCli(argv: string[], io: CliIo = {
                 type: 'password',
                 preset: strFlag(flags, 'preset') as GeneratorPreset | undefined,
                 count,
-                options: strFlag(flags, 'length') ? { length: Number(strFlag(flags, 'length')) } : undefined,
+                options: buildPasswordOptions(flags),
               });
 
         if (jsonOut) {

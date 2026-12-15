@@ -271,8 +271,13 @@ func (c *Client) ListItems(ctx context.Context, opts *ListItemsOptions) (*ListIt
 	return &res, nil
 }
 
-// ListAllItems fetches every page of items.
+// ListAllItems fetches every page of items and decrypts them when a local key is configured.
 func (c *Client) ListAllItems(ctx context.Context, pageSize int) ([]VaultItem, error) {
+	return c.ListAllItemsWithOptions(ctx, pageSize, true)
+}
+
+// ListAllItemsWithOptions fetches every page of items with explicit decryption control.
+func (c *Client) ListAllItemsWithOptions(ctx context.Context, pageSize int, decrypt bool) ([]VaultItem, error) {
 	if pageSize <= 0 {
 		pageSize = 200
 	} else if pageSize > 500 {
@@ -281,7 +286,8 @@ func (c *Client) ListAllItems(ctx context.Context, pageSize int) ([]VaultItem, e
 	var all []VaultItem
 	cursor := ""
 	for {
-		page, err := c.ListItems(ctx, &ListItemsOptions{Limit: pageSize, Cursor: cursor})
+		dec := decrypt
+		page, err := c.ListItems(ctx, &ListItemsOptions{Limit: pageSize, Cursor: cursor, Decrypt: &dec})
 		if err != nil {
 			return nil, err
 		}
@@ -294,13 +300,41 @@ func (c *Client) ListAllItems(ctx context.Context, pageSize int) ([]VaultItem, e
 	return all, nil
 }
 
-// GetItem fetches a single item by UUID.
+// FindItems searches decrypted items whose title, URL, or username contains query (case-insensitive).
+func (c *Client) FindItems(ctx context.Context, query string) ([]VaultItem, error) {
+	needle := strings.ToLower(strings.TrimSpace(query))
+	items, err := c.ListAllItems(ctx, 200)
+	if err != nil {
+		return nil, err
+	}
+	if needle == "" {
+		return items, nil
+	}
+	var matched []VaultItem
+	for _, item := range items {
+		title, _ := item.Data["title"].(string)
+		itemURL, _ := item.Data["url"].(string)
+		username, _ := item.Data["username"].(string)
+		haystack := strings.ToLower(title + " " + itemURL + " " + username)
+		if strings.Contains(haystack, needle) {
+			matched = append(matched, item)
+		}
+	}
+	return matched, nil
+}
+
+// GetItem fetches a single item by UUID and decrypts it when a local key is configured.
 func (c *Client) GetItem(ctx context.Context, id string) (*VaultItem, error) {
+	return c.GetItemWithOptions(ctx, id, true)
+}
+
+// GetItemWithOptions fetches a single item by UUID with explicit decryption control.
+func (c *Client) GetItemWithOptions(ctx context.Context, id string, decrypt bool) (*VaultItem, error) {
 	var item VaultItem
 	if err := c.doRequest(ctx, http.MethodGet, "/items/"+url.PathEscape(id), nil, &item); err != nil {
 		return nil, err
 	}
-	if c.decryptionKey != "" && item.EncryptedData != "" && item.IV != "" {
+	if decrypt && c.decryptionKey != "" && item.EncryptedData != "" && item.IV != "" {
 		vault, err := c.ensureVaultKeys(item.Keys)
 		if err == nil {
 			if data, decErr := DecryptItemPayload(item.EncryptedData, item.IV, item.EncryptedAccountKey, vault); decErr == nil {

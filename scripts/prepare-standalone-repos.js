@@ -84,7 +84,7 @@ fs.writeFileSync(
       private: true,
       license: 'Apache-2.0',
       scripts: { verify: 'node scripts/verify-integrations.js' },
-      allowScripts: { 'esbuild@0.21.5': true },
+      allowScripts: { 'esbuild@0.28.2': true },
       workspaces: ['sdks/javascript', 'cli'],
     },
     null,

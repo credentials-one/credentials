@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.9)"
+        description: "Release version without leading v (e.g. 1.1.0)"
         required: true
-        default: "1.0.9"
+        default: "1.1.0"
       publish_ansible:
         description: "Publish the Ansible Galaxy collection (requires GALAXY_API_TOKEN secret)"
         required: false
@@ -81,7 +81,11 @@ jobs:
           ansible-galaxy collection build plugins/ansible --output-path "$RUNNER_TEMP"
           ansible-galaxy collection install "$RUNNER_TEMP"/credentials_one-vault-*.tar.gz
           ansible-doc -t lookup credentials_one.vault.secret
+          ansible-doc -t lookup credentials_one.vault.items
+          ansible-doc -t lookup credentials_one.vault.generate
           ansible-doc -t module credentials_one.vault.secret
+          ansible-doc -t module credentials_one.vault.secret_info
+          ansible-doc -t module credentials_one.vault.generate
       - uses: azure/setup-helm@bf6a7d304bc2fdb57e0331155b7ebf2c504acf0a # v4
         with:
           version: v3.17.4

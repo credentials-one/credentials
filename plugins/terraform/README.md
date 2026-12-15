@@ -8,9 +8,12 @@ Follow the [provider setup guide](docs/index.md) to create a scoped API token, s
 
 | Terraform block | Use |
 | --- | --- |
-| [`data "credentials-one_item"`](docs/data-sources/item.md) | Look up an existing item by UUID or title. |
-| [`resource "credentials-one_item"`](docs/resources/item.md) | Create and update a personal vault item, or move it to Trash on destroy. |
-| [`resource "credentials-one_generated_password"`](docs/resources/generated_password.md) | Generate a password and reference its sensitive `result`. |
+| [`data "credentials-one_item"`](docs/data-sources/item.md) | Look up an existing item by UUID or title (with tags & metadata). |
+| [`data "credentials-one_items"`](docs/data-sources/items.md) | List (paginated or all) or search vault items by query. |
+| [`data "credentials-one_item_password"`](docs/data-sources/item_password.md) | Read an item's password directly using only `read:password` scope. |
+| [`resource "credentials-one_item"`](docs/resources/item.md) | Create, update, import, and delete (move to Trash) a personal vault item. |
+| [`resource "credentials-one_item_password"`](docs/resources/item_password.md) | Rotate or manage only the password of an existing item without deleting it on destroy. |
+| [`resource "credentials-one_generated_password"`](docs/resources/generated_password.md) | Generate passwords or passphrases with full options, counts, keepers, and strength metrics. |
 
 The [example configuration](examples/main.tf) shows how to save a generated password in a service account item.
 

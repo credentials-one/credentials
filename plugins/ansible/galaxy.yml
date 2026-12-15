@@ -1,6 +1,6 @@
 namespace: credentials_one
 name: vault
-version: 1.0.9
+version: 1.1.0
 readme: README.md
 authors:
   - Credentials.one <packages@credentials.one>

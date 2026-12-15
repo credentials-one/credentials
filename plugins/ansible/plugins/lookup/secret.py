@@ -15,9 +15,17 @@ options:
     type: list
     elements: str
   field:
-    description: Specific field to return (password, username, url, notes, totp, or all).
+    description: Specific field to return (password, username, url, notes, totp, tags, type, title, folderId, isFavorite, id, or all).
     default: password
     type: str
+  password_only:
+    description: When true and the term is a UUID, call GET /items/:id/password directly (supports read:password-only tokens).
+    default: false
+    type: bool
+  decrypt:
+    description: Decrypt local-mode ciphertext when a decryption key is provided.
+    default: true
+    type: bool
   base_url:
     description: Optional vault URL override (defaults to https://credentials.one; also reads CREDENTIALS_URL).
     type: str
@@ -30,7 +38,7 @@ options:
 """
 
 EXAMPLES = r"""
-- name: Fetch production database password
+- name: Fetch production database username
   ansible.builtin.debug:
     msg: "{{ lookup('credentials_one.vault.secret', 'Production Postgres', field='username') }}"
 
@@ -50,7 +58,9 @@ _raw:
 import os
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.credentials_one.vault.plugins.module_utils.credentials_client import VaultClient
+from ansible_collections.credentials_one.vault.plugins.module_utils.credentials_client import UUID_RE, VaultClient
+
+META_FIELDS = {"id", "folderId", "collectionId", "isFavorite", "createdAt", "updatedAt"}
 
 
 class LookupModule(LookupBase):
@@ -60,17 +70,37 @@ class LookupModule(LookupBase):
         token = self.get_option("token") or os.environ.get("CREDENTIALS_TOKEN") or ""
         dek = self.get_option("decryption_key") or os.environ.get("CREDENTIALS_KEY")
         field = self.get_option("field") or "password"
+        password_only = bool(self.get_option("password_only"))
+        decrypt = True if self.get_option("decrypt") is None else bool(self.get_option("decrypt"))
 
         try:
             client = VaultClient(base_url=base_url, token=token, decryption_key=dek)
             results = []
             for term in terms:
-                item = client.resolve_and_get(str(term))
+                ref = str(term)
+                if password_only and UUID_RE.match(ref):
+                    pw = client.get_item_password(ref)
+                    results.append(pw.get("password") or "")
+                    continue
+                if not decrypt and UUID_RE.match(ref):
+                    item = client.get_item(ref, decrypt=False)
+                else:
+                    item = client.resolve_and_get(ref)
                 data = item.get("data") or {}
                 if field == "all":
-                    results.append({"id": item["id"], **data})
+                    results.append({
+                        "id": item["id"],
+                        "folderId": item.get("folderId"),
+                        "collectionId": item.get("collectionId"),
+                        "isFavorite": item.get("isFavorite", False),
+                        "createdAt": item.get("createdAt"),
+                        "updatedAt": item.get("updatedAt"),
+                        **data,
+                    })
+                elif field in META_FIELDS:
+                    results.append(item.get(field))
                 else:
                     results.append(data.get(field, ""))
             return results
         except Exception as exc:
-            raise AnsibleError(f"credentials.vault.secret lookup failed: {exc}") from exc
+            raise AnsibleError(f"credentials_one.vault.secret lookup failed: {exc}") from exc

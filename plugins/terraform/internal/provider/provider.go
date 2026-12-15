@@ -110,6 +110,7 @@ func (p *CredentialsProvider) Configure(ctx context.Context, req provider.Config
 func (p *CredentialsProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewItemResource,
+		NewItemPasswordResource,
 		NewPasswordResource,
 	}
 }
@@ -117,5 +118,7 @@ func (p *CredentialsProvider) Resources(_ context.Context) []func() resource.Res
 func (p *CredentialsProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		NewItemDataSource,
+		NewItemsDataSource,
+		NewItemPasswordDataSource,
 	}
 }

@@ -56,6 +56,7 @@ Wait for the last command to return the requested version before preparing stand
    | crates.io | `credentials-one` | `CRATES_IO_TOKEN` |
    | NuGet | `Credentials.One.Sdk` | `NUGET_API_KEY` |
    | RubyGems | `credentials-one` | `RUBYGEMS_API_KEY` |
+   | Ansible Galaxy | `credentials_one.vault` | `GALAXY_API_TOKEN` |
    | GHCR | Docker helper image, operator image and OCI chart | Automatic `GITHUB_TOKEN` |
 
 2. From the reviewed, clean public ecosystem checkout, push the integration tag. **This starts the public uploads.**

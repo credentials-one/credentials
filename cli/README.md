@@ -75,9 +75,14 @@ set CREDENTIALS_KEY=sf_kek_...
 ## Commands
 
 - `credentials doctor` — Verify connectivity and token mode
-- `credentials list [--search TEXT] [--limit N] [--json]` — List items
-- `credentials get <id-or-title> --field password` — Decrypt and print a field
-- `credentials create --title "Prod DB" --username ops --generate` — Create encrypted item
-- `credentials rotate <id-or-title> --length 32` — Rotate password cleanly
+- `credentials list [--search TEXT] [--limit N] [--cursor TOKEN] [--page-size N] [--no-decrypt] [--json]` — List items (single page or all pages)
+- `credentials find <query> [--json]` — Search items by title, URL, or username
+- `credentials get <id-or-title> [--field password|username|url|totp|notes|tags|type|folderId|isFavorite|all] [--no-decrypt] [--raw]` — Decrypt and print an item or field
+- `credentials password <id-or-title>` — Read an item's password directly via `/items/:id/password` (`read:password` scope)
+- `credentials create --title "Prod DB" [--type login] [--username ops] [--password ...|--generate] [--url ...] [--notes ...] [--totp ...] [--tags a,b] [--favorite] [--folder-id UUID]` — Create encrypted item
+- `credentials update <id-or-title> [--title ...] [--type ...] [--username ...] [--password ...] [--url ...] [--notes ...] [--totp ...] [--tags a,b] [--favorite] [--folder-id UUID] [--field key=val]` — Update encrypted fields or metadata
+- `credentials rotate <id-or-title> [--password ...] [--type password|passphrase] [--length 32] [--preset strong]` — Rotate or set password cleanly (alias: `set-password`)
+- `credentials delete <id-or-title>` — Move an item to trash
+- `credentials generate [--type password|passphrase] [--preset strong] [--length 24] [--upper] [--lower] [--digits] [--symbols] [--avoid-ambiguous] [--exclude-chars ...] [--min-digits N] [--min-symbols N] [--custom-symbols ...] [--words 4] [--separator -] [--capitalize] [--include-number] [--count 1]` — Generate passwords or passphrases
 - `credentials export --format env|sh|powershell|cmd|json|k8s-secret|docker-env` — Export secrets for any shell or DevOps tool
 - `credentials run --map DB_PASS="Prod DB":password -- node app.js` — Inject secrets into process env
